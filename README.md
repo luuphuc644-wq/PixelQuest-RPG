@@ -56,11 +56,4 @@ Windows x64, MSYS2 MinGW64 có g++, libcurl và header, objdump, Ninja, CMake, N
 
 Sau khi sửa C++ hoặc world.json, chạy `cmake --build build` rồi `./build-web.ps1`. Nếu đổi phiên bản Raylib cần biên dịch lại các tệp đối tượng web. Không mở HTML bằng file://. Nếu dùng MySQL riêng, tạo schema trống, cấu hình backend/.env theo mẫu, JWT_ACCESS_SECRET ít nhất 32 ký tự và DB_PUBLIC_KEY trỏ đến public_key.pem của server khi dùng xác thực RSA. Cấp quyền SELECT, INSERT, UPDATE, DELETE, CREATE, REFERENCES trên schema cho ứng dụng. Chạy `node --env-file=backend/.env backend/server.js` và mở build/PixelQuest.exe. PQ_API trên desktop có thể đặt thành URL có hậu tố /api/v1/. Bản đi kèm chỉ phục vụ loopback.
 
-## Hồ sơ
-
-- [Báo cáo và mục lục đồ án](docs/BAO_CAO.md)
-- [Cách chạy kiểm thử](docs/TEST_CASES.md)
-- [Nhật ký và hạn chế](docs/PROGRESS.md)
-- [Kế hoạch gốc](PLAN.md)
-
 ![Starter Village](preview.png)
