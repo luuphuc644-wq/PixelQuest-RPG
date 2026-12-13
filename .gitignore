@@ -1,0 +1,9 @@
+node_modules/
+.env
+build/
+.deps/
+*.log
+preview.png
+forest.png
+
+.vs/

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="vi" data-bs-theme="dark">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>PixelQuest • Quản trị</title>
+  <link rel="stylesheet" href="/bootstrap/bootstrap.min.css" />
+  <main class="container py-5">
+    <header class="d-flex justify-content-between">
+      <h2 class="text-warning">
+        PixelQuest <small class="text-secondary">/ Quản trị</small>
+      </h2>
+      <button id="out" class="btn btn-outline-light" hidden>Đăng xuất</button>
+    </header>
+    <p role="status" id="msg" class="text-info"></p>
+    <form id="login" class="col-md-5 mt-5">
+      <label>Tên tài khoản hoặc email</label
+      ><input class="form-control mb-3" required id="user" />
+      <label>Mật khẩu</label
+      ><input
+        type="password"
+        class="form-control mb-3"
+        required
+        id="password"
+      />
+      <button class="btn btn-warning">Đăng nhập</button>
+    </form>
+    <section hidden id="dash">
+      <div id="stats" class="row g-3 mb-4"></div>
+      <div class="row g-4">
+        <div class="col-lg-8">
+          <form id="filter" class="input-group mb-2">
+            <input
+              class="form-control"
+              id="search"
+              placeholder="Tìm tên người chơi"
+            /><button class="btn btn-warning">Tìm</button>
+          </form>
+          <div id="users"></div>
+          <button class="btn btn-secondary" id="prev">Trước</button>
+          <button class="btn btn-secondary" id="next">Sau</button>
+        </div>
+        <div class="col-lg-4">
+          <h5>Cấp nhân vật</h5>
+          <canvas id="levels"></canvas>
+        </div>
+      </div>
+      <div class="row my-5">
+        <div class="col-md-6">
+          <h4>Giá vật phẩm</h4>
+          <div id="items"></div>
+        </div>
+        <div class="col-md-6">
+          <h4>Vàng thưởng nhiệm vụ</h4>
+          <div id="quests"></div>
+        </div>
+      </div>
+      <h4>Nhân vật</h4>
+      <div id="heroes"></div>
+      <div class="row">
+        <div class="col-lg-6">
+          <h5>Đăng ký theo ngày</h5>
+          <canvas id="days"></canvas>
+        </div>
+        <div class="col-lg-6">
+          <h5>Phân bố nghề</h5>
+          <div id="roles"></div>
+        </div>
+      </div>
+      <h4 class="mt-5">Quản lý nội dung</h4>
+      <div class="d-flex gap-2">
+        <select class="form-select" id="catalog">
+          <option value="monsters">Quái vật</option>
+          <option value="regions">Bản đồ</option>
+          <option value="offers">Cửa hàng</option>
+          <option value="items">Vật phẩm</option>
+          <option value="quests">Nhiệm vụ</option>
+        </select>
+        <button id="newRow" class="btn btn-outline-info">Thêm</button>
+      </div>
+      <div id="contents" class="table-responsive"></div>
+      <dialog id="popup" class="bg-dark text-light rounded border-secondary">
+        <form id="editor">
+          <div id="inputs"></div>
+          <div class="mt-3">
+            <button class="btn btn-warning">Lưu</button>
+            <button type="button" class="btn btn-outline-light" id="cancel">
+              Hủy
+            </button>
+          </div>
+        </form>
+      </dialog>
+      <h4>30 giao dịch và thay đổi gần nhất</h4>
+      <div id="history"></div>
+    </section>
+  </main>
+  <script src="/chart/chart.umd.js"></script>
+  <script src="dashboard.js"></script>
+</html>

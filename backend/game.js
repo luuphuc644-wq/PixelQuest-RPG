@@ -1,0 +1,384 @@
+const combat = require('./combat')
+const { z } = require('zod'),
+  world = require('../game-client/world.json')
+const int = z.number().int().min(0).max(1e9)
+module.exports = function (route, check) {
+  async function play(q, b, u, r) {
+    const [h] = await q(
+      'SELECT * FROM heroes WHERE id=? AND owner=? FOR UPDATE',
+      [int.parse(+r.params.id), u.id],
+    )
+    check(h, 'Hero unavailable', 404)
+    Object.assign(
+      h,
+      (
+        await q('SELECT role_name,talents,victory FROM profiles WHERE hero=?', [
+          h.id,
+        ])
+      )[0],
+    )
+    const items = await q(
+      'SELECT i.*,COALESCE(o.available,0) AS available FROM items i LEFT JOIN offers o ON o.item=i.id ORDER BY i.id',
+    )
+    const types = await q('SELECT * FROM monsters ORDER BY id')
+    const regions = await q('SELECT * FROM regions ORDER BY id')
+    const quests = await q('SELECT * FROM quests ORDER BY id')
+    const bag = await q(
+      'SELECT slot,item,qty FROM bag WHERE hero=? ORDER BY slot',
+      [h.id],
+    )
+    const progress = await q('SELECT * FROM progress WHERE hero=?', [h.id])
+    const drops = await q(
+      'SELECT d.id,item,x,y,COALESCE(l.zone,1) AS zone FROM drops d LEFT JOIN loot_zones l ON d.id=l.drop_id WHERE hero=? ORDER BY id',
+      [h.id],
+    )
+    const mobs = await q('SELECT * FROM encounters WHERE hero=?', [h.id])
+    const item = (id) => items.find((i) => i.id === id),
+      at = (slot) => bag.find((s) => s.slot === slot)
+    let dirty = false,
+      damage = 0,
+      loot = 0
+    function add(id, n = 1) {
+      dirty = true
+      while (n > 0) {
+        let s = bag.find((s) => s.slot < 40 && s.item === id && s.qty < 99)
+        if (!s) {
+          let slot = 0
+          while (at(slot)) slot++
+          check(slot < 40, 'Bag full')
+          s = { slot, item: id, qty: 0 }
+          bag.push(s)
+        }
+        const count = Math.min(n, 99 - s.qty)
+        s.qty += count
+        n -= count
+      }
+    }
+    function remove(s, n = 1) {
+      dirty = true
+      check(s && s.qty >= n, 'Missing item')
+      s.qty -= n
+      if (!s.qty) bag.splice(bag.indexOf(s), 1)
+    }
+    function reward(xp, gold) {
+      h.gold += gold
+      h.xp += xp
+      while (h.xp >= 100 * h.lvl) {
+        h.xp -= 100 * h.lvl
+        h.lvl++
+        h.hp = 90 + h.lvl * 10
+        h.mp = 60
+        h.points += 2
+      }
+    }
+    const now = Date.now(),
+      { op, id } = b
+    const stats = combat.stats(h, bag, items)
+    if (r.method === 'POST') {
+      check(int.parse(b.version) === h.version, 'Reload hero', 409)
+      check(!h.dead || op === 'respawn', 'Respawn first')
+      const map = world.maps[h.zone]
+      const x = int.parse(b.x),
+        y = int.parse(b.y),
+        near = (p, d) => Math.hypot(x - p[0], y - p[1]) <= d
+      check(
+        x >= 32 &&
+          x <= 1568 &&
+          y >= 32 &&
+          y <= 928 &&
+          !map.blocks.some(
+            ([a, c, w, d]) =>
+              x > a - 12 && x < a + w + 12 && y > c - 12 && y < c + d + 12,
+          ),
+        'Blocked position',
+      )
+      h.x = x
+      h.y = y
+      if (['buy', 'sell', 'accept', 'claim', 'heal'].includes(op))
+        check(!h.zone && near(map.npc, 110), 'Visit the keeper')
+      if (h.zone) await combat.step(q, h, mobs, types, now)
+      if (op === 'portal') {
+        const forward = map.next && near(map.next, 88)
+        check(forward || near(map.gate, 88), 'Move to gate')
+        const dest = !h.zone ? 1 : h.zone + (forward ? 1 : -1)
+        check(dest < h.zone || regions[dest]?.open_flag, 'Region closed')
+        h.zone = dest
+        ;[h.x, h.y] =
+          dest > 0 && !forward && dest < world.maps.indexOf(map)
+            ? [1360, 480]
+            : world.maps[dest].entry
+        if (dest) await combat.step(q, h, mobs, types, now, true)
+      } else if (op === 'learn') {
+        const talent = world.skills[int.parse(id)]
+        check(
+          talent &&
+            h.points > 0 &&
+            !(h.talents & (1 << id)) &&
+            (h.talents & talent[1]) === talent[1],
+          'Need points or prerequisite',
+        )
+        h.points--
+        h.talents |= 1 << id
+        await q('UPDATE profiles SET talents=? WHERE hero=?', [h.talents, h.id])
+      } else if (op === 'heal') {
+        h.hp = 90 + 10 * h.lvl
+        h.mp = 60
+      } else if (op === 'respawn') {
+        check(h.dead)
+        Object.assign(h, {
+          dead: 0,
+          hp: 90 + 10 * h.lvl,
+          mp: 60,
+          x: 400,
+          y: 352,
+          zone: 0,
+        })
+      } else if (op === 'power') {
+        check(h.points > 0, 'No points')
+        h.points--
+        h.power++
+      } else if (op === 'pickup') {
+        const drop = drops.find((d) => d.id === id)
+        check(
+          drop && h.zone === drop.zone && near([drop.x, drop.y], 96),
+          'Move closer to the amber',
+        )
+        add(drop.item)
+        await q('DELETE FROM drops WHERE id=? AND hero=?', [drop.id, h.id])
+        drops.splice(drops.indexOf(drop), 1)
+      } else if (op === 'sort') {
+        const contents = bag
+          .filter((s) => s.slot < 40)
+          .sort((a, b) => a.item - b.item)
+        for (const s of contents) bag.splice(bag.indexOf(s), 1)
+        for (const s of contents) add(s.item, s.qty)
+      } else if (op === 'accept' || op === 'claim') {
+        const quest = quests.find((v) => v.id === id)
+        check(quest)
+        const p = progress.find((v) => v.quest === id)
+        if (op === 'accept') {
+          check(!p, 'Already accepted')
+          await q('INSERT INTO progress(hero,quest) VALUES(?,?)', [h.id, id])
+          progress.push({ quest: id, kills: 0, claimed: 0 })
+        } else {
+          check(
+            p && !p.claimed && p.kills >= quest.goal,
+            'Quest unavailable',
+            409,
+          )
+          p.claimed = 1
+          reward(quest.xp, quest.gold)
+          add(1, 2)
+          await q('UPDATE progress SET claimed=1 WHERE hero=? AND quest=?', [
+            h.id,
+            id,
+          ])
+        }
+      } else if (['hit', 'skill', 'hurt'].includes(op)) {
+        const spawn = world.spawns[int.parse(id)]
+        check(spawn && h.zone === spawn[3], 'Outside encounter')
+        const { hp, damage: atk, gold, xp } = types[spawn[2]]
+        let m = mobs.find((v) => v.spawn_id === id)
+        check(
+          m && near([m.x, m.y], op === 'hurt' ? 42 : stats.range),
+          'Out of range',
+        )
+        check(combat.clear(map, x, y, m.x, m.y), 'Path blocked')
+        check(m.revive <= now, 'Enemy defeated')
+        if (!m.hp) m.hp = hp
+        if (op === 'hurt') {
+          check(now - h.last_hit >= 700, 'Evaded')
+          h.last_hit = now
+          h.hp = Math.max(
+            0,
+            h.hp -
+              Math.max(
+                1,
+                atk + (spawn[2] === 6 && m.hp < hp / 2 ? 6 : 0) - stats.defense,
+              ),
+          )
+          h.dead = Number(!h.hp)
+        } else {
+          check(now - h.last_skill >= 300, 'Cooling down')
+          const skill = op === 'skill'
+          if (skill) {
+            check(
+              h.mp >= stats.cost && now - h.last_skill >= 550,
+              'Need mana or cooldown',
+            )
+            h.mp -= stats.cost
+          }
+          h.last_skill = now
+          damage =
+            stats.attack *
+            (skill ? stats.multiplier : 1) *
+            (Math.random() * 100 < stats.crit ? 2 : 1)
+          m.hp = Math.max(0, m.hp - damage)
+          if (!m.hp) {
+            m.revive = now + 10000
+            loot = gold
+            reward(xp, gold)
+            h.mp = Math.min(60, h.mp + 4)
+            if (spawn[2] === 6 && !h.victory) {
+              h.victory = 1
+              await q('UPDATE profiles SET victory=1 WHERE hero=?', [h.id])
+            }
+            if (drops.length < 40) {
+              const drop = await q(
+                'INSERT INTO drops(hero,item,x,y) VALUES(?,5,?,?)',
+                [h.id, x, y],
+              )
+              await q('INSERT INTO loot_zones VALUES(?,?)', [
+                drop.insertId,
+                h.zone,
+              ])
+              drops.push({ id: drop.insertId, item: 5, x, y, zone: h.zone })
+            }
+            for (const p of progress) {
+              const t = quests.find((v) => v.id === p.quest)
+              if (
+                !p.claimed &&
+                p.kills < t.goal &&
+                [-1, spawn[2]].includes(t.target)
+              ) {
+                p.kills++
+                await q(
+                  'UPDATE progress SET kills=? WHERE hero=? AND quest=?',
+                  [p.kills, h.id, p.quest],
+                )
+              }
+            }
+          }
+          await q('REPLACE INTO encounters VALUES(?,?,?,?)', [
+            h.id,
+            id,
+            m.hp,
+            m.revive,
+          ])
+        }
+      } else if (op !== 'save' && op !== 'tick') {
+        dirty = true
+        const n = z
+          .number()
+          .int()
+          .min(1)
+          .max(99)
+          .parse(b.quantity ?? 1)
+        const s = at(b.slot),
+          i = item(op === 'buy' ? id : s?.item)
+        check(i, 'Select item')
+        if (op === 'buy') {
+          check(
+            i.available && i.kind !== 'material' && h.gold >= i.price * n,
+            'Not enough gold',
+          )
+          h.gold -= i.price * n
+          add(i.id, n)
+        } else if (op === 'unequip') {
+          check(s.slot >= 40)
+          remove(s)
+          add(i.id)
+        } else {
+          check(s.slot < 40)
+          if (op === 'sell' || op === 'discard') {
+            remove(s, n)
+            if (op === 'sell') h.gold += Math.floor(i.price / 2) * n
+          } else if (op === 'use') {
+            if (i.kind === 'potion') {
+              check(h.hp < 90 + 10 * h.lvl, 'HP full')
+              h.hp = Math.min(90 + 10 * h.lvl, h.hp + i.bonus)
+              remove(s)
+            } else if (i.kind === 'mana') {
+              check(h.mp < 60, 'Mana full')
+              h.mp = Math.min(60, h.mp + i.bonus)
+              remove(s)
+            } else {
+              check(world.slots.includes(i.kind), 'Cannot equip')
+              const slot = 40 + world.slots.indexOf(i.kind),
+                old = at(slot)
+              remove(s)
+              if (old) {
+                remove(old)
+                add(old.item)
+              }
+              bag.push({ item: i.id, slot, qty: 1 })
+            }
+          } else if (op === 'move' || op === 'split') {
+            const to = int.parse(b.to)
+            check(to < 40 && to !== s.slot)
+            const dest = at(to)
+            if (op === 'split') {
+              check(!dest && n < s.qty)
+              s.qty -= n
+              bag.push({ slot: to, item: i.id, qty: n })
+            } else if (dest?.item === i.id) {
+              const count = Math.min(s.qty, 99 - dest.qty)
+              dest.qty += count
+              remove(s, count)
+            } else {
+              if (dest) dest.slot = s.slot
+              s.slot = to
+            }
+          } else check(false)
+        }
+        if (['buy', 'sell'].includes(op))
+          await q('INSERT INTO history(actor,action,detail) VALUES(?,?,?)', [
+            u.id,
+            op,
+            h.name + ' ' + i.name + ' x' + n,
+          ])
+      }
+      if (dirty) {
+        await q('DELETE FROM bag WHERE hero=?', [h.id])
+        for (const s of bag)
+          await q('INSERT INTO bag VALUES(?,?,?,?)', [
+            h.id,
+            s.slot,
+            s.item,
+            s.qty,
+          ])
+      }
+      h.version++
+      const fields = [
+        'x',
+        'y',
+        'zone',
+        'hp',
+        'mp',
+        'lvl',
+        'xp',
+        'gold',
+        'version',
+        'points',
+        'power',
+        'last_hit',
+        'last_skill',
+        'dead',
+      ]
+      await q(
+        'UPDATE heroes SET ' +
+          fields.map((k) => k + '=?').join(',') +
+          ' WHERE id=?',
+        [...fields.map((k) => h[k]), h.id],
+      )
+    }
+    if (r.method === 'GET' && h.zone) await combat.step(q, h, mobs, types, now)
+    return {
+      h,
+      stats: combat.stats(h, bag, items),
+      types,
+      regions,
+      bag,
+      items,
+      quests,
+      progress,
+      mobs: mobs.filter((m) => world.spawns[m.spawn_id]?.[3] === h.zone),
+      drops: drops.filter((d) => d.zone === h.zone),
+      damage,
+      loot,
+      now,
+    }
+  }
+  route('get', '/characters/:id', play)
+  route('post', '/characters/:id/action', play)
+}
