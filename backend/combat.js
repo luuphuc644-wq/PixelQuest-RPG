@@ -64,13 +64,18 @@ async function step(q, h, mobs, types, now, reset = false) {
       m = { spawn_id: i, hp: types[t].hp, revive: 0 }
       mobs.push(m)
     }
+    if (i === map.story.dummy) {
+      // Ignore any position, health or respawn saved for the former village boss.
+      Object.assign(m, { x: sx, y: sy, hp: 1, revive: 0 })
+      continue
+    }
     const fresh = reset || !p || p.updated < m.revive || now - p.updated > 30000
     m.x = fresh ? sx : p.x
     m.y = fresh ? sy : p.y
     if (!m.hp && m.revive <= now) m.hp = types[t].hp
     if (!fresh && m.hp) {
       const d = Math.hypot(h.x - m.x, h.y - m.y)
-      const angry = t === 6 && m.hp < types[t].hp / 2
+      const angry = i === map.story.boss && m.hp < types[t].hp / 2
       const chase =
         d < (angry ? 390 : 240) &&
         Math.hypot(h.x - sx, h.y - sy) < (angry ? 460 : 300)

@@ -10,8 +10,10 @@ struct Media{
  int beat=0;
  double next=0;
  // 4 roles x 10 actions, four 72x72 pixel frames per row.
- void init(){
-  sheet=LoadRenderTexture(288,72*MotionCount*4);
+ int armor=0;
+ void bake(int tint){
+  armor=tint;
+
   BeginTextureMode(sheet);ClearBackground(BLANK);
   for(int role=0;role<4;role++)for(int mode=0;mode<MotionCount;mode++)for(int f=0;f<4;f++){
    int a=f*72+35,b=(role*MotionCount+mode)*72+58;
@@ -21,7 +23,7 @@ struct Media{
    if(mode==Death)b+=f*4;
    if(mode==Idle||mode==Talk)b-=abs(swing)*2;
    if(mode==Cast)b-=f*3;
-   actor(a,b,0,mode==Walk?swing*3:mode==Run?swing*6:0,1,3,role);
+   actor(a,b,0,mode==Walk?swing*3:mode==Run?swing*6:0,1,3,role,armor);
    if(mode==Cast||mode==Attack){
     int reach=10+5*(f<3?f:1);
     box(a+reach,b-22,9,5,mode==Cast?mint:gold);
@@ -32,6 +34,10 @@ struct Media{
    if(mode==Talk)for(int i=0;i<=f;i++)box(a-8+i*5,b-53,3,3,cream);
   }
   EndTextureMode();
+ }
+ void init(){
+  sheet=LoadRenderTexture(288,72*MotionCount*4);
+  bake(0);
   InitAudioDevice();audio=IsAudioDeviceReady();
   if(!audio)return;
   SetMasterVolume(volume);
@@ -70,6 +76,21 @@ struct Media{
 };
 void monster(int x,int y,int type,int step,bool angry){
  if(type<3){actor(x,y,type+2,step);return;}
+ if(type>=7){
+  static const int colors[]={0x88ef68,0x8ceaff,0xb8a3ff,0xff963d,0xf54c7d};
+  int c=angry?0xff503a:colors[type-7];
+  DrawEllipseLines(x,y,52,17,col(c));
+  actor(x,y,type==7?2:type==8?4:3,step,1,6);
+  int top=y-(type==7?48:72)+step;
+  for(int i=-1;i<=1;i++)box(x+i*14-5,top-12+abs(i)*4,10,16,c);
+  box(x-21,top,42,6,gold);
+  if(type==9){box(x-17,y-47,34,19,ink);box(x-5,y-45,10,15,c);}
+  if(type>=10)for(int a:{-1,1}){
+   box(x+a*30-7,y-42,14,31,c);
+   if(type==11)DrawTriangle({float(x+a*24),float(y-18)},{float(x+a*24),float(y-46)},{float(x+a*65),float(y-78)},col(c));
+  }
+  return;
+ }
  if(type==6){
   for(int s:{-1,1})for(int i=0;i<6;i++){
    int a=x+s*(18+i*6),b=y-51-i*4+step*i;

@@ -170,11 +170,21 @@ module.exports = async () => {
   )
   for (let i = 0; i < 5 && !f.h.victory; i++) {
     await new Promise((r) => setTimeout(r, 580))
-    await use('skill', boss, 0, 817, 490)
+    await use('skill', boss, 0, 2600, 1440)
   }
   assert.equal(f.h.victory, 1)
   console.log('PASS eight slots, unequip, sell, dragon victory')
   await login('tester')
+  const initialDefense = state.stats.defense
+  await db.pool.execute('INSERT INTO bag VALUES(?,38,50004,1)', [hero.id])
+  await act('use', 0, { slot: 38 })
+  state = await call(path)
+  assert.equal(state.stats.defense, initialDefense + 6)
+  assert(state.bag.some(s => s.slot === 41 && s.item === 50004))
+  await act('unequip', 0, { slot: 41 })
+  assert.equal(state.stats.defense, initialDefense)
+  await act('use', 0, { slot: state.bag.find(s => s.item === 50004).slot })
+  console.log('PASS body armor defense, reload, removal and re-equip')
   // gui
 
   if (process.env.PQ_GUI) {
@@ -233,6 +243,109 @@ module.exports = async () => {
     assert.equal(response.status, 200)
   }
   assert.equal((await call('admin/dashboard')).history.length, 14)
+  // Isolated fixture: speed up six fights without changing any live heroes.
+  const world = require('../game-client/world.json')
+  const mage = (await call('characters')).find(h => h.role_name === 'Mage')
+  const storyPath = 'characters/' + mage.id
+  await db.pool.execute('UPDATE heroes SET power=600 WHERE id=?', [mage.id])
+  let campaignHero = await call(storyPath)
+  const { rollDrop, gear } = require('./loot')
+  for (let zone = 0; zone < 6; zone++) {
+    for (const boss of [false, true]) {
+      const counts = { weapon: 0, armor: 0, amber: 0 }
+      for (let r = 0; r < 100; r++) {
+        const item = gear.get(rollDrop(zone, boss, r / 100))
+        if (item) assert.equal(item.tier, boss ? zone + 1 : Math.max(1, zone))
+        counts[item?.kind || 'amber']++
+      }
+      assert.deepEqual(counts, boss ? { weapon: 50, armor: 50, amber: 0 }
+        : { weapon: 10, armor: 10, amber: 80 })
+    }
+  }
+  const transfer = async (op, slot, status = 200) => {
+    const next = await call(storyPath + '/action', {
+      op, slot, x: campaignHero.h.x, y: campaignHero.h.y,
+      version: campaignHero.h.version,
+    }, status)
+    if (next) campaignHero = next
+  }
+  assert.equal(campaignHero.items.filter(i => gear.has(i.id) && !i.available).length, 12)
+  await db.pool.execute('INSERT INTO bag VALUES(?,38,50012,1),(?,39,50001,1)', [mage.id, mage.id])
+  await transfer('use', 38, 400)
+  const baseAttack = campaignHero.stats.attack
+  await transfer('use', 39)
+  assert.equal(campaignHero.stats.attack, baseAttack + 11)
+  await transfer('deposit', 40, 400)
+  await transfer('unequip', 40)
+  await transfer('deposit', 0)
+  await transfer('deposit', 38)
+  campaignHero = await call(storyPath)
+  assert.equal(campaignHero.vault[0].qty, 3)
+  assert.equal(campaignHero.vault[1].item, 50012)
+  assert.equal((await call('characters/' + fighter.id)).vault.length, 0)
+  await transfer('unequip', 49, 400)
+  await transfer('withdraw', 48)
+  await transfer('withdraw', 48, 400)
+  await transfer('withdraw', 49)
+  const full = Array.from({length:40}, (_, k) => [mage.id, 48 + k, 1, 99])
+  await db.pool.query('INSERT INTO bag VALUES ?', [full])
+  await transfer('deposit', 0, 400)
+  campaignHero = await call(storyPath)
+  assert.equal(campaignHero.vault.length, 40)
+  assert.equal(campaignHero.bag.find(s => s.slot === 0).qty, 3)
+  await db.pool.execute('DELETE FROM bag WHERE hero=? AND slot>=48', [mage.id])
+  console.log('PASS loot tiers, rates, equip limits, storage isolation, reload, full vault')
+  async function storyAction(op, id, [x, y], status = 200) {
+    const next = await call(storyPath + '/action', {
+      op, id, x, y, version: campaignHero.h.version,
+    }, status)
+    if (next) campaignHero = next
+  }
+  await storyAction('save', 0, [3199, 1800], 400)
+  await storyAction('storyStart', 0, [400, 352], 400)
+  await storyAction('storyStart', 1, world.maps[0].story.npc, 409)
+  for (const [zone, map] of world.maps.entries()) {
+    const { npc, boss, gold } = map.story
+    const bosses = world.spawns.filter(s => s[3] === zone && s[2] >= 6 && s[2] !== 7)
+    assert.deepEqual(bosses, zone ? [world.spawns[boss]] : [])
+    assert.equal(campaignHero.h.zone, zone)
+    await storyAction('storyStart', zone, npc)
+    await storyAction('storyClaim', zone, npc, 409)
+    await new Promise(resolve => setTimeout(resolve, 310))
+    if (!zone) {
+      const dummy = map.story.dummy
+      const position = world.spawns[dummy]
+      const before = campaignHero
+      await storyAction('hurt', dummy, position, 400)
+      await storyAction('hit', dummy, npc, 400)
+      await storyAction('hit', dummy, position)
+      await new Promise(resolve => setTimeout(resolve, 580))
+      await storyAction('skill', dummy, position)
+      assert(campaignHero.damage > 0)
+      for (const key of ['gold','xp','hp','mp','lvl'])
+        assert.equal(campaignHero.h[key], before.h[key])
+      assert.deepEqual(campaignHero.drops, before.drops)
+      assert.deepEqual(campaignHero.progress, before.progress)
+      assert.equal(campaignHero.mobs[0].hp, 1)
+      console.log('PASS stationary dummy, free practice, no damage, loot or XP farming')
+    } else {
+      await storyAction('hit', boss, world.spawns[boss])
+      const prize = campaignHero.drops.at(-1)
+      assert.equal(gear.get(prize.item).tier, zone + 1)
+      await storyAction('pickup', prize.id, [prize.x, prize.y])
+      assert(campaignHero.bag.some(s => s.item === prize.item))
+    }
+    campaignHero = await call(storyPath)
+    assert.equal(campaignHero.story.stage, 2)
+    const before = campaignHero.h.gold
+    await storyAction('storyClaim', zone, npc)
+    assert.equal(campaignHero.h.gold, before + gold)
+    await storyAction('storyClaim', zone, npc, 409)
+    campaignHero = await call(storyPath)
+    assert.deepEqual(campaignHero.story, { chapter: zone + 1, stage: 0 })
+    if (zone < 5) await storyAction('portal', 0, map.next || map.gate)
+  }
+  console.log('PASS six story guides, five bosses, rewards, reload and duplicate rejection')
   const offer = await call('admin/content/items', {
     name: 'Cloud band',
     price: 20,

@@ -40,5 +40,14 @@ async function migrate() {
     for (const statement of sql.split(';').filter((s) => s.trim()))
       await pool.query(statement)
   }
+  await transaction(async q => {
+    for (const { id, name, price, bonus, kind } of require('./loot').gear.values()) {
+      await q('INSERT IGNORE INTO items(id,name,price,bonus,kind) VALUES(?,?,?,?,?)',
+        [id, name, price, bonus, kind])
+      const [row] = await q('SELECT kind FROM items WHERE id=?', [id])
+      if (row?.kind !== kind) throw Error('Loot catalog conflict for item ' + id)
+      await q('INSERT IGNORE INTO offers(item,available) VALUES(?,0)', [id])
+    }
+  })
 }
 module.exports = { pool, transaction, migrate }

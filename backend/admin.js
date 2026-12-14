@@ -100,7 +100,7 @@ module.exports = function (route, check) {
     },
     quests: {
       name,
-      target: small(-1, 6),
+      target: small(-1, require('../game-client/world.json').types.length - 1),
       goal: small(1, 200),
       xp: small(0, 5000),
       gold: small(0, 10000),

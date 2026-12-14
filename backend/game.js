@@ -1,4 +1,5 @@
 const combat = require('./combat')
+const { gear, rollDrop } = require('./loot')
 const { z } = require('zod'),
   world = require('../game-client/world.json')
 const int = z.number().int().min(0).max(1e9)
@@ -20,6 +21,7 @@ module.exports = function (route, check) {
     const items = await q(
       'SELECT i.*,COALESCE(o.available,0) AS available FROM items i LEFT JOIN offers o ON o.item=i.id ORDER BY i.id',
     )
+    for (const i of items) i.tier = gear.get(i.id)?.tier ?? (world.slots.includes(i.kind) ? 1 : 0)
     const types = await q('SELECT * FROM monsters ORDER BY id')
     const regions = await q('SELECT * FROM regions ORDER BY id')
     const quests = await q('SELECT * FROM quests ORDER BY id')
@@ -28,6 +30,15 @@ module.exports = function (route, check) {
       [h.id],
     )
     const progress = await q('SELECT * FROM progress WHERE hero=?', [h.id])
+    const [story = { chapter: 0, stage: 0 }] = await q(
+      'SELECT chapter,stage FROM campaign WHERE hero=?', [h.id],
+    )
+    // 0: waiting for a guide, 1: hunting, 2: return to the guide.
+    async function saveStory(stage) {
+      story.stage = stage
+      await q('REPLACE INTO campaign(hero,chapter,stage) VALUES(?,?,?)',
+        [h.id, story.chapter, stage])
+    }
     const drops = await q(
       'SELECT d.id,item,x,y,COALESCE(l.zone,1) AS zone FROM drops d LEFT JOIN loot_zones l ON d.id=l.drop_id WHERE hero=? ORDER BY id',
       [h.id],
@@ -35,17 +46,18 @@ module.exports = function (route, check) {
     const mobs = await q('SELECT * FROM encounters WHERE hero=?', [h.id])
     const item = (id) => items.find((i) => i.id === id),
       at = (slot) => bag.find((s) => s.slot === slot)
-    let dirty = false,
+    let lootName = '',
+      dirty = false,
       damage = 0,
       loot = 0
-    function add(id, n = 1) {
+    function add(id, n = 1, start = 0) {
       dirty = true
       while (n > 0) {
-        let s = bag.find((s) => s.slot < 40 && s.item === id && s.qty < 99)
+        let s = bag.find((s) => s.slot >= start && s.slot < start + 40 && s.item === id && s.qty < 99)
         if (!s) {
-          let slot = 0
+          let slot = start
           while (at(slot)) slot++
-          check(slot < 40, 'Bag full')
+          check(slot < start + 40, start ? 'Vault full' : 'Bag full')
           s = { slot, item: id, qty: 0 }
           bag.push(s)
         }
@@ -83,9 +95,9 @@ module.exports = function (route, check) {
         near = (p, d) => Math.hypot(x - p[0], y - p[1]) <= d
       check(
         x >= 32 &&
-          x <= 1568 &&
+          x <= world.width - 32 &&
           y >= 32 &&
-          y <= 928 &&
+          y <= world.height - 32 &&
           !map.blocks.some(
             ([a, c, w, d]) =>
               x > a - 12 && x < a + w + 12 && y > c - 12 && y < c + d + 12,
@@ -96,8 +108,20 @@ module.exports = function (route, check) {
       h.y = y
       if (['buy', 'sell', 'accept', 'claim', 'heal'].includes(op))
         check(!h.zone && near(map.npc, 110), 'Visit the keeper')
-      if (h.zone) await combat.step(q, h, mobs, types, now)
-      if (op === 'portal') {
+      await combat.step(q, h, mobs, types, now)
+      if (op === 'storyStart' || op === 'storyClaim') {
+        check(story.chapter === h.zone && id === h.zone, 'Wrong chapter', 409)
+        check(near(map.story.npc, 108), 'Move closer to your guide')
+        if (op === 'storyStart') {
+          check(story.stage === 0, 'Chapter already started', 409)
+          await saveStory(1)
+        } else {
+          check(story.stage === 2, h.zone ? 'Defeat the boss first' : 'Hit the dummy first', 409)
+          reward(map.story.xp, map.story.gold)
+          story.chapter++
+          await saveStory(0)
+        }
+      } else if (op === 'portal') {
         const forward = map.next && near(map.next, 88)
         check(forward || near(map.gate, 88), 'Move to gate')
         const dest = !h.zone ? 1 : h.zone + (forward ? 1 : -1)
@@ -107,7 +131,7 @@ module.exports = function (route, check) {
           dest > 0 && !forward && dest < world.maps.indexOf(map)
             ? [1360, 480]
             : world.maps[dest].entry
-        if (dest) await combat.step(q, h, mobs, types, now, true)
+        await combat.step(q, h, mobs, types, now, true)
       } else if (op === 'learn') {
         const talent = world.skills[int.parse(id)]
         check(
@@ -141,11 +165,18 @@ module.exports = function (route, check) {
         const drop = drops.find((d) => d.id === id)
         check(
           drop && h.zone === drop.zone && near([drop.x, drop.y], 96),
-          'Move closer to the amber',
+          'Move closer to the loot',
         )
         add(drop.item)
+        lootName = item(drop.item).name
         await q('DELETE FROM drops WHERE id=? AND hero=?', [drop.id, h.id])
         drops.splice(drops.indexOf(drop), 1)
+      } else if (op === 'deposit' || op === 'withdraw') {
+        const source = at(int.parse(b.slot))
+        const start = op === 'deposit' ? 0 : 48
+        check(source && source.slot >= start && source.slot < start + 40, 'Invalid storage slot')
+        add(source.item, source.qty, start === 0 ? 48 : 0)
+        remove(source, source.qty)
       } else if (op === 'sort') {
         const contents = bag
           .filter((s) => s.slot < 40)
@@ -186,7 +217,9 @@ module.exports = function (route, check) {
         check(combat.clear(map, x, y, m.x, m.y), 'Path blocked')
         check(m.revive <= now, 'Enemy defeated')
         if (!m.hp) m.hp = hp
+        const training = id === map.story.dummy
         if (op === 'hurt') {
+          check(!training, 'The dummy cannot attack')
           check(now - h.last_hit >= 700, 'Evaded')
           h.last_hit = now
           h.hp = Math.max(
@@ -194,7 +227,7 @@ module.exports = function (route, check) {
             h.hp -
               Math.max(
                 1,
-                atk + (spawn[2] === 6 && m.hp < hp / 2 ? 6 : 0) - stats.defense,
+                atk + (id === map.story.boss && m.hp < hp / 2 ? 6 : 0) - stats.defense,
               ),
           )
           h.dead = Number(!h.hp)
@@ -203,19 +236,23 @@ module.exports = function (route, check) {
           const skill = op === 'skill'
           if (skill) {
             check(
-              h.mp >= stats.cost && now - h.last_skill >= 550,
+              (training || h.mp >= stats.cost) && now - h.last_skill >= 550,
               'Need mana or cooldown',
             )
-            h.mp -= stats.cost
+            if (!training) h.mp -= stats.cost
           }
           h.last_skill = now
           damage =
             stats.attack *
             (skill ? stats.multiplier : 1) *
             (Math.random() * 100 < stats.crit ? 2 : 1)
-          m.hp = Math.max(0, m.hp - damage)
+          if (training) {
+            if (story.chapter === 0 && story.stage === 1) await saveStory(2)
+          } else m.hp = Math.max(0, m.hp - damage)
           if (!m.hp) {
-            m.revive = now + 10000
+            m.revive = now + (id === map.story.boss ? 30000 : 10000)
+            if (story.chapter === h.zone && story.stage === 1 && id === map.story.boss)
+              await saveStory(2)
             loot = gold
             reward(xp, gold)
             h.mp = Math.min(60, h.mp + 4)
@@ -224,15 +261,17 @@ module.exports = function (route, check) {
               await q('UPDATE profiles SET victory=1 WHERE hero=?', [h.id])
             }
             if (drops.length < 40) {
+              const itemId = rollDrop(h.zone, id === map.story.boss)
+              lootName = item(itemId).name
               const drop = await q(
-                'INSERT INTO drops(hero,item,x,y) VALUES(?,5,?,?)',
-                [h.id, x, y],
+                'INSERT INTO drops(hero,item,x,y) VALUES(?,?,?,?)',
+                [h.id, itemId, x, y],
               )
               await q('INSERT INTO loot_zones VALUES(?,?)', [
                 drop.insertId,
                 h.zone,
               ])
-              drops.push({ id: drop.insertId, item: 5, x, y, zone: h.zone })
+              drops.push({ id: drop.insertId, item: itemId, x, y, zone: h.zone })
             }
             for (const p of progress) {
               const t = quests.find((v) => v.id === p.quest)
@@ -249,7 +288,7 @@ module.exports = function (route, check) {
               }
             }
           }
-          await q('REPLACE INTO encounters VALUES(?,?,?,?)', [
+          if (!training) await q('REPLACE INTO encounters VALUES(?,?,?,?)', [
             h.id,
             id,
             m.hp,
@@ -275,7 +314,7 @@ module.exports = function (route, check) {
           h.gold -= i.price * n
           add(i.id, n)
         } else if (op === 'unequip') {
-          check(s.slot >= 40)
+          check(s.slot >= 40 && s.slot < 48)
           remove(s)
           add(i.id)
         } else {
@@ -294,6 +333,7 @@ module.exports = function (route, check) {
               remove(s)
             } else {
               check(world.slots.includes(i.kind), 'Cannot equip')
+              check(h.lvl >= i.tier, 'Requires level ' + i.tier)
               const slot = 40 + world.slots.indexOf(i.kind),
                 old = at(slot)
               remove(s)
@@ -362,13 +402,15 @@ module.exports = function (route, check) {
         [...fields.map((k) => h[k]), h.id],
       )
     }
-    if (r.method === 'GET' && h.zone) await combat.step(q, h, mobs, types, now)
+    if (r.method === 'GET') await combat.step(q, h, mobs, types, now)
     return {
       h,
+      story,
       stats: combat.stats(h, bag, items),
       types,
       regions,
-      bag,
+      bag: bag.filter(s => s.slot < 48),
+      vault: bag.filter(s => s.slot >= 48),
       items,
       quests,
       progress,
@@ -376,6 +418,7 @@ module.exports = function (route, check) {
       drops: drops.filter((d) => d.zone === h.zone),
       damage,
       loot,
+      lootName,
       now,
     }
   }

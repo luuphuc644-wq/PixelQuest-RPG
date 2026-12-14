@@ -49,10 +49,13 @@ module.exports = async function (browserUrl, password, login) {
     await tab.waitForSelector('#contents table')
     await tab.selectOption('#catalog', 'regions')
     assert.equal(await tab.locator('#contents tr').count(), 7)
+    assert((await tab.locator('#contents').innerText()).includes('Làng Tân Thủ'))
+    await tab.selectOption('#catalog', 'monsters')
+    assert((await tab.locator('#contents').innerText()).includes('Moonfang'))
     console.log('PASS admin browser login, dashboard, catalog')
     await tab.goto(browserUrl + '/play/')
     await tab.waitForFunction(
-      () => document.querySelector('#info').textContent === 'The Amber Trail',
+      () => document.querySelector('#info').textContent === 'Con đường Hổ Phách',
     )
     await sleep(1300)
     await click(515, 280)

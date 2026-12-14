@@ -5,3 +5,6 @@ INSERT IGNORE INTO monsters VALUES (0,'Slime',32,8,7,24,54),(1,'Goblin',54,13,11
 INSERT IGNORE INTO regions(id,name) VALUES (0,'Starter Village'),(1,'Green Forest'),(2,'Ancient Cave'),(3,'Forgotten Dungeon'),(4,'Dark Castle'),(5,'Dragon Temple');
 INSERT IGNORE INTO offers(item) SELECT id FROM items WHERE kind<>'material';
 INSERT IGNORE INTO profiles(hero) SELECT id FROM heroes;
+
+INSERT IGNORE INTO monsters VALUES (7,'Training Dummy',1,0,0,0,0),(8,'Moonfang',175,14,40,95,92),(9,'Stone Eye',245,18,62,125,68),(10,'Gaoler',320,21,95,185,77),(11,'Ash Regent',420,25,130,245,87);
+UPDATE monsters SET name='Training Dummy',hp=1,damage=0,gold=0,xp=0,speed=0 WHERE id=7 AND name='Briar King';

@@ -1,3 +1,16 @@
+const language = fetch('/vi.json').then(r => r.json())
+let dictionary = {}
+function vi(value) {
+  return Object.hasOwn(dictionary, value) ? dictionary[value] : value
+}
+function catalogName(key, name) {
+  return key === 'monsters' ? name : vi(name)
+}
+function historyDetail(a) {
+  if (['buy', 'sell'].includes(a.action))
+    return a.detail.replace(/^(\S+ )(.+)( x\d+)$/, (_, hero, item, count) => hero + vi(item) + count)
+  return a.detail.replace(/^\w+(?= #)/, vi)
+}
 const el = (id) => document.getElementById(id)
 let token = '',
   page = 1,
@@ -5,6 +18,7 @@ let token = '',
   days,
   dataset
 async function api(path, body, method = body ? 'POST' : 'GET') {
+  dictionary = await language
   const r = await fetch('/api/v1/' + path, {
     method,
     headers: {
@@ -15,7 +29,7 @@ async function api(path, body, method = body ? 'POST' : 'GET') {
   })
   const j = await r.json()
   if (r.status === 401) reset()
-  if (!r.ok) throw Error(j.error.message)
+  if (!r.ok) throw Error(vi(j.error.message))
   return j.data
 }
 function reset() {
@@ -53,7 +67,7 @@ function edit(key, row, field) {
     let value = lock ? 1 - row.locked : prompt('Giá trị mới', row[field])
     if (
       value === null ||
-      !confirm('Xác nhận thay đổi ' + (row.name || row.username) + '?')
+      !confirm('Xác nhận thay đổi ' + (vi(row.name) || row.username) + '?')
     )
       return
     await api('admin/' + key + '/' + row.id, { value: Number(value) }, 'PATCH')
@@ -100,7 +114,7 @@ async function load() {
     table(
       k,
       ['Tên', 'Vàng', ''],
-      d[k].map((i) => [i.name, i[f], edit(k, i, f)]),
+      d[k].map((i) => [vi(i.name), i[f], edit(k, i, f)]),
     )
   table(
     'history',
@@ -108,8 +122,8 @@ async function load() {
     d.history.map((a) => [
       new Date(a.created).toLocaleString(),
       a.actor,
-      a.action,
-      a.detail,
+      vi(a.action).replace(/^(edit|create) (.+)$/, (_, op, key) => (op === 'edit' ? 'Sửa ' : 'Tạo ') + vi(key)),
+      historyDetail(a),
     ]),
   )
   dataset = d
@@ -120,16 +134,16 @@ async function load() {
       h.id,
       h.name,
       h.owner,
-      h.role_name,
+      vi(h.role_name),
       h.lvl,
-      d.regions[h.zone].name,
+      vi(d.regions[h.zone].name),
       h.gold,
     ]),
   )
   table(
     'roles',
     ['Nghề', 'Số nhân vật'],
-    d.classes.map((c) => [c.role_name, c.amount]),
+    d.classes.map((c) => [vi(c.role_name), c.amount]),
   )
   days?.destroy()
   const activity = d.activity.reverse()
@@ -151,7 +165,7 @@ async function load() {
   chart = new Chart(el('levels'), {
     type: 'bar',
     data: {
-      labels: d.levels.map((l) => 'Lv ' + l.lvl),
+      labels: d.levels.map((l) => 'Cấp ' + l.lvl),
       datasets: [
         {
           label: 'Nhân vật',
@@ -198,11 +212,11 @@ el('next').onclick = run(() => {
 })
 const fields = {
   name: 'Tên',
-  hp: 'HP',
+  hp: 'Máu',
   damage: 'Sát thương',
   speed: 'Tốc độ',
   gold: 'Vàng',
-  xp: 'EXP',
+  xp: 'Kinh nghiệm',
   price: 'Giá',
   bonus: 'Chỉ số',
   kind: 'Loại',
@@ -224,7 +238,7 @@ function renderCatalog() {
       edit.className = 'btn btn-sm btn-outline-info'
       edit.textContent = 'Chỉnh sửa'
       edit.onclick = () => editor(key, r)
-      return [...keys.map((k) => r[k]), edit]
+      return [...keys.map((k) => k === 'name' ? catalogName(key, r[k]) : k === 'kind' ? vi(r[k]) : r[k]), edit]
     }),
   )
 }
@@ -260,10 +274,10 @@ function editor(key, row) {
         'potion',
         'material',
       ])
-        input.add(new Option(kind, kind))
+        input.add(new Option(vi(kind), kind))
     else input.type = typeof v === 'number' ? 'number' : 'text'
     input.required = true
-    input.value = v
+    input.value = k === 'name' ? catalogName(key, v) : v
     input.name = k
     input.className = 'form-control mb-2'
     el('inputs').append(label, input)
@@ -271,7 +285,7 @@ function editor(key, row) {
   el('editor').onsubmit = run(async () => {
     const data = {}
     for (const [k, v] of new FormData(el('editor')))
-      data[k] = typeof original[k] === 'number' ? Number(v) : v
+      data[k] = k === 'name' && v === catalogName(key, original[k]) ? original[k] : typeof original[k] === 'number' ? Number(v) : v
     popup.close()
     if (!confirm('Xác nhận lưu thay đổi?')) return
     await api(

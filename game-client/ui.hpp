@@ -3,6 +3,8 @@
 #include <cmath>
 #include <algorithm>
 #include <fstream>
+#include <filesystem>
+#include <vector>
 #ifdef __EMSCRIPTEN__
 #include "web.hpp"
 #else
@@ -11,8 +13,34 @@
 Color col(unsigned v){return GetColor((v<<8)|255);}
 constexpr int ink=0x152036,cream=0xfff0c6,gold=0xffc95a,mint=0x82e5b2,blue=0x263752;
 void box(int x,int y,int w,int h,int c){DrawRectangle(x,y,w,h,col(c));}
-void txt(string s,int x,int y,int size=20,int c=cream){DrawText(s.c_str(),x,y,size,col(c));}
-void center(string s,int x,int y,int size=20,int c=cream){txt(s,x-MeasureText(s.c_str(),size)/2,y,size,c);}
+#ifdef DrawTextEx
+#undef DrawTextEx
+#endif
+Font uiFont{};
+J translations;
+string vi(const string& key){
+ if(key.rfind("Requires level ",0)==0)return "Yêu cầu cấp "+key.substr(15);
+ return translations.value(key,key);
+}
+void initVietnamese(){
+ string dir=GetApplicationDirectory();
+#ifdef __EMSCRIPTEN__
+ dir="";
+#endif
+ std::ifstream lang(std::filesystem::u8path(dir+"vi.json"));
+ lang>>translations;
+ std::vector<int> letters;
+ for(int i=32;i<384;i++)letters.push_back(i);
+ for(int i=0x1ea0;i<=0x1ef9;i++)letters.push_back(i);
+ for(int i:{416,417,431,432})letters.push_back(i);
+ std::ifstream file(std::filesystem::u8path(dir+"BeVietnamPro-Medium.ttf"),std::ios::binary);
+ std::vector<char> bytes((std::istreambuf_iterator<char>(file)),{});
+ uiFont=LoadFontFromMemory(".ttf",(unsigned char*)bytes.data(),bytes.size(),40,letters.data(),letters.size());
+ SetTextureFilter(uiFont.texture,TEXTURE_FILTER_BILINEAR);
+}
+int widthOf(const string& s,int size){return int(MeasureTextEx(uiFont,s.c_str(),size,0).x);}
+void txt(string s,int x,int y,int size=20,int c=cream){DrawTextEx(uiFont,s.c_str(),{float(x),float(y)},size,0,col(c));}
+void center(string s,int x,int y,int size=20,int c=cream){txt(s,x-widthOf(s,size)/2,y,size,c);}
 void panel(int x,int y,int w,int h){
  box(x+4,y+6,w,h,0x101c29);box(x,y,w,h,ink);box(x+3,y+3,w-6,h-6,0x708494);
  box(x+5,y+5,w-10,h-10,blue);box(x+9,y+9,w-18,h-18,ink);
@@ -24,7 +52,8 @@ bool button(string label,int x,int y,int w,int h=40,bool selected=false){
  bool over=!blocked&&hover(x,y,w,h);
  int c=over?cream:selected?gold:0x425777;
  box(x,y+3,w,h,0x0e1627);box(x,y,w,h,c);box(x+2,y+2,w-4,h-4,over?0xeab55b:selected?0x73483c:blue);
- center(label,x+w/2,y+h/2-9,18,over?ink:cream);
+ int size=18;while(size>12&&widthOf(label,size)>w-10)--size;
+ center(label,x+w/2,y+(h-size)/2,size,over?ink:cream);
  return over&&IsMouseButtonPressed(0);
 }
 int num(const J& j,string k){return j.at(k).get<int>();}
@@ -44,7 +73,7 @@ void tree(int x,int y,int s=1){
  }
  r(-9,-105,18,14,0x83bf61);
 }
-void actor(int x,int y,int type,int step=0,int face=1,int scale=3,int role=0){
+void actor(int x,int y,int type,int step=0,int face=1,int scale=3,int role=0,int armor=0){
  static const char* sprites[][17]={
  {"    ggggg   ","   gGGGGgg  ","  gGGGGGGg  ","  ggkkkkgg  "," ggksSSSSk  ","  gkskSSkk  ","  gkSSSSSk  ","   rrrrrr  b"," rrggbbgk b ","  skggGgks b","   bbybbk  b","   gggggk b ","   kk  kk   ","   bb  bb   ",nullptr},
  {"     yy     ","    yRRy    ","   RRRRRR   ","  RRRRRRRR  ","  RkkkkkkR  ","  RkSSSSkR  ","  RkskSkkR  ","   wwwwkw   ","  RRryrRRR  ","  SRrrrRRS  ","   rryrrr   ","   RRRRRR   ","   kk  kk   ","   bb  bb   ",nullptr},
@@ -63,6 +92,14 @@ void actor(int x,int y,int type,int step=0,int face=1,int scale=3,int role=0){
   if(!type&&role&&(k==2||k==3)){
    int palette[4][2]={{0,0},{0x526886,0xb6d9ef},{0x6341ac,0xc796fc},{0x4a2549,0xe96285}};
    hue=palette[role][k-2];
+  }
+  if(!type&&armor&&i>=8&&i<=11){
+   static const char* plate[]={" hhmhhmhmm  ","   smhmms   ","   smymms   ","   mmsmms   "};
+   char p=plate[i-8][j];
+   if(p=='h')hue=armor;
+   if(p=='m')hue=(armor&0xfefefe)>>1;
+   if(p=='s')hue=0x26324a;
+   if(p=='y')hue=gold;
   }
   box(x+((face>0?j:11-j)-6)*scale-d,y+(i-n)*scale-d-(i==n-1?(j<6?step:-step):abs(step)),scale+2*d,scale+2*d,pass?hue:ink);
  }

@@ -3,7 +3,7 @@ const info = document.getElementById('info')
 var Module = {
   canvas,
   onRuntimeInitialized() {
-    info.textContent = 'The Amber Trail'
+    info.textContent = 'Con đường Hổ Phách'
     canvas.focus()
   },
   onAbort() {
@@ -20,3 +20,12 @@ window.addEventListener('keydown', (e) => {
   )
     e.preventDefault()
 })
+
+if (location.protocol === 'file:') {
+  location.replace('http://127.0.0.1:3781/play/')
+} else {
+  const runtime = document.createElement('script')
+  runtime.src = 'pixel.js'
+  runtime.onerror = Module.onAbort
+  document.body.appendChild(runtime)
+}

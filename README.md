@@ -14,11 +14,11 @@ Chọn **một** trong các tệp dưới đây. Chờ lần khởi động đ�
 
 Hai tệp MySQL dùng chung tài khoản và nhân vật. MariaDB có kho dữ liệu riêng. Không tự chuyển dữ liệu giữa hai hệ. Khi máy chủ đã chạy, có thể vào [trang quản trị](http://127.0.0.1:3781/) hoặc [game web](http://127.0.0.1:3781/play/) mà không chạy thêm tệp. Tránh dùng cùng nhân vật đồng thời ở hai cửa sổ.
 
-1. **Create account** → tên 3–20 ký tự Latin không dấu, số hoặc dấu gạch dưới, email và mật khẩu ASCII 8–64 ký tự. Tab đổi ô. Không tái sử dụng mật khẩu thật cho bản demo.
-2. **Sign in → New hero**. Đặt tên, bấm chọn Archer, Warrior, Mage hoặc Assassin. Tối đa ba nhân vật mỗi tài khoản. Bấm vào nhân vật để chơi.
-3. Gặp Keeper đội mũ đỏ giữa làng. E → Quests → Accept. Đi sang phải tới cổng xanh, nhấn E. Giữ J khi gần quái, nhấn F cạnh hổ phách sau khi giết quái. Hạ 5 Slime, trở về cổng bên trái, gặp Keeper và Claim.
-4. **Shop** mua đồ. Vào I, chọn món rồi Use / Equip. Move chuyển hoặc gộp ô. Giữ Shift khi chọn đích trống để tách một món. Sort xếp túi. T gặp cây kỹ năng. Đi qua các cổng phía đông đến Dragon Temple.
-5. **Esc → Save and exit** trước khi đóng. Trên web, thoát về đăng nhập rồi Ctrl+C tại cửa sổ máy chủ. Khi mất kết nối chọn Reconnect. Các bước di chuyển chưa được máy chủ xác nhận có thể mất.
+1. **Đăng ký** → tên 3–20 ký tự Latin không dấu, số hoặc dấu gạch dưới, email và mật khẩu ASCII 8–64 ký tự. Tab đổi ô. Không tái sử dụng mật khẩu thật cho bản demo.
+2. **Đăng nhập → Tạo nhân vật**. Đặt tên, bấm chọn Cung thủ, Chiến binh, Pháp sư hoặc Sát thủ. Tối đa ba nhân vật mỗi tài khoản. Bấm vào nhân vật để chơi.
+3. Gặp Trưởng làng đội mũ đỏ giữa làng. E → Nhiệm vụ → Nhận. Đi sang phải tới cổng xanh, nhấn E. Giữ J khi gần quái, nhấn F cạnh hổ phách sau khi giết quái. Hạ 5 Slime, trở về cổng bên trái, gặp Trưởng làng và Nhận thưởng.
+4. **Cửa hàng** mua đồ. Vào I, chọn món rồi Dùng / Trang bị. Chọn **Chuyển** để di chuyển hoặc gộp ô. Giữ Shift khi chọn đích trống để tách một món. Sắp xếp xếp túi. T gặp cây kỹ năng. Đi qua các cổng phía đông đến Đền Rồng.
+5. **Esc → Lưu và thoát** trước khi đóng. Trên web, thoát về đăng nhập rồi Ctrl+C tại cửa sổ máy chủ. Khi mất kết nối chọn Kết nối lại. Các bước di chuyển chưa được máy chủ xác nhận có thể mất.
 
 | Điều khiển | Tác dụng |
 |---|---|
@@ -26,8 +26,46 @@ Hai tệp MySQL dùng chung tài khoản và nhân vật. MariaDB có kho dữ l
 | J / 1, K / 2 | Đánh thường, dùng kỹ năng |
 | 3, 4 | Hồi HP, MP |
 | E, F | NPC hoặc cổng, nhặt đồ |
-| I, Q, C, T, M | Túi, nhiệm vụ, nhân vật, kỹ năng, bản đồ |
+| I, B, Q, C, T, M | Túi, kho riêng, nhiệm vụ, nhân vật, kỹ năng, bản đồ |
 | Esc, F11 | Menu và âm thanh, toàn màn hình desktop |
+
+## Kho riêng và trang bị rơi từ quái
+
+Mỗi nhân vật có 40 ô túi, 8 ô đang đeo và 40 ô kho MySQL riêng. Nhấn I, chọn một ô túi rồi chọn Gửi kho để gửi cả chồng. Nhấn B, chọn ô kho rồi chọn Lấy cả chồng để rút. Tách chồng trước khi gửi nếu chỉ muốn cất một phần. Đồ đang đeo cần Tháo trước. Kho dùng được ở mọi vùng.
+
+Nhấn F để nhặt món gần nhất. Quái thường rơi 10% vũ khí, 10% giáp hoặc 80% hổ phách. Boss rơi 50% vũ khí hoặc 50% giáp. Mỗi lần hạ tạo một món nếu nhân vật còn dưới 40 vật rơi trên mặt đất ở tất cả các vùng. Thu nhặt bớt trước khi đánh boss.
+
+| Cấp nhân vật tối thiểu | Bộ | Vũ khí (công) | Giáp (thủ) | Nguồn |
+|---|---|---|---|---|
+| 1 | Giáp gai | +11 | +4 | Quái rừng |
+| 2 | Giáp ánh trăng | +16 | +6 | Boss rừng hoặc quái hang |
+| 3 | Giáp pha lê | +21 | +8 | Boss hang hoặc quái ngục |
+| 4 | Giáp hoàng hôn | +26 | +10 | Boss ngục hoặc quái lâu đài |
+| 5 | Giáp tàn lửa | +31 | +12 | Boss lâu đài hoặc quái đền |
+| 6 | Giáp rồng | +36 | +14 | Dragon |
+
+V và G lần lượt là vũ khí và áo giáp. Số đi kèm là cấp. Chọn món để xem tên và chỉ số. Trang bị cũ vẫn dùng được từ cấp 1. Muốn thử lại các tỉ lệ, chạy bộ kiểm thử trên dữ liệu tạm theo hướng dẫn dưới đây.
+
+Ở làng, đến gần Trưởng làng, nhấn E rồi chọn Cửa hàng để mua Áo choàng rêu (+4 phòng thủ theo cấu hình mặc định). Nhấn I, chọn áo trong túi và xem tổng phòng thủ trước và sau khi đổi. Chọn Dùng / Trang bị để mặc. Nhấn C để xem tên áo và phần phòng thủ áo đóng góp trong tổng Phòng thủ. Muốn tháo, nhấn I, chọn ô Áo giáp rồi nhấn Tháo.
+
+## Cốt truyện sáu chương
+
+Sáu vùng đều rộng 3.200 × 1.920. Nhân vật cũ có thể bắt đầu ở làng mà không cần tạo lại. Mira đứng bên phải Trưởng làng, tại (880, 480). Ở các vùng sau, người dẫn chuyện đứng phía trên cổng phía tây, tại (155, 340).
+
+Nhấn M để xem bản đồ. Chấm xanh bạc hà đánh dấu người giao nhiệm vụ, hình thoi hồng đánh dấu đấu trường phía đông nam. Đứng gần NPC, nhấn E để nói chuyện, nhấn E lần nữa để nhận chương. Sau khi hạ boss, trở lại đúng NPC và nhấn E hai lần để nhận thưởng. Mục tiêu hiện dưới thanh máu. Phím Q vẫn dành cho nhiệm vụ phụ của Trưởng làng.
+
+**Sân tập làng tân thủ.** Gặp Mira và nhấn E hai lần. Đi về phía cổng rừng rồi đi xuống phía nam tới hình thoi màu cam tại (1344, 816). Đứng gần bù nhìn, dùng J hoặc K đánh trúng một lần rồi trở về Mira để nhận thưởng. Bạn có thể tập lại bất kỳ lúc nào. Bù nhìn không đánh trả, không tiêu hao MP khi tập kỹ năng và không rơi đồ, cho vàng hay kinh nghiệm. Năm vùng sau vẫn có boss.
+
+| Vùng | Người giao nhiệm vụ | Mục tiêu | Thưởng khi trả nhiệm vụ |
+|---|---|---|---|
+| Làng Tân Thủ | Mira | Đánh trúng bù nhìn | 75 XP, 40 vàng |
+| Rừng Xanh | Rowan | Moonfang | 125 XP, 65 vàng |
+| Hang Cổ | Flint | Stone Eye | 175 XP, 90 vàng |
+| Ngục Lãng Quên | Nia | Gaoler | 225 XP, 115 vàng |
+| Lâu Đài Bóng Tối | Alden | Ash Regent | 275 XP, 140 vàng |
+| Đền Rồng | Sol | Dragon | 325 XP, 165 vàng |
+
+Có thể qua cổng để khám phá tự do. Cốt truyện tính lần hạ boss sau khi nhận đúng chương. Nếu đã hạ trước, đợi boss hồi sinh sau 30 giây. Khi Dragon ngã xuống, chọn Continue rồi về gặp Sol để kết thúc truyện.
 
 ## Quản trị và Workbench
 
@@ -56,4 +94,4 @@ Windows x64, MSYS2 MinGW64 có g++, libcurl và header, objdump, Ninja, CMake, N
 
 Sau khi sửa C++ hoặc world.json, chạy `cmake --build build` rồi `./build-web.ps1`. Nếu đổi phiên bản Raylib cần biên dịch lại các tệp đối tượng web. Không mở HTML bằng file://. Nếu dùng MySQL riêng, tạo schema trống, cấu hình backend/.env theo mẫu, JWT_ACCESS_SECRET ít nhất 32 ký tự và DB_PUBLIC_KEY trỏ đến public_key.pem của server khi dùng xác thực RSA. Cấp quyền SELECT, INSERT, UPDATE, DELETE, CREATE, REFERENCES trên schema cho ứng dụng. Chạy `node --env-file=backend/.env backend/server.js` và mở build/PixelQuest.exe. PQ_API trên desktop có thể đặt thành URL có hậu tố /api/v1/. Bản đi kèm chỉ phục vụ loopback.
 
-![Starter Village](preview.png)
+![Làng Tân Thủ](preview.png)

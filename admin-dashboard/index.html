@@ -5,6 +5,11 @@
     content="width=device-width, initial-scale=1"
   />
   <title>PixelQuest • Quản trị</title>
+  <script>
+    if (location.protocol === 'file:') {
+      location.replace('http://127.0.0.1:3781/')
+    }
+  </script>
   <link rel="stylesheet" href="/bootstrap/bootstrap.min.css" />
   <main class="container py-5">
     <header class="d-flex justify-content-between">

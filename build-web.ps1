@@ -28,6 +28,6 @@ foreach($module in 'rcore','rshapes','rtextures','rtext','rmodels','utils','raud
  }
  $objects+=$obj
 }
-& $python "$sdk/emscripten/em++.py" @flags -std=c++17 -I.deps game-client/main.cpp @objects '-sUSE_GLFW=3' '-sALLOW_MEMORY_GROWTH=1' '-sINITIAL_MEMORY=67108864' '-sSTACK_SIZE=2097152' '-sASSERTIONS=1' '-sEXPORTED_RUNTIME_METHODS=HEAPF32' '-sGL_ENABLE_GET_PROC_ADDRESS=1' -o build/web/pixel.js
+& $python "$sdk/emscripten/em++.py" @flags -std=c++17 -I.deps game-client/main.cpp @objects '-sUSE_GLFW=3' '-sALLOW_MEMORY_GROWTH=1' '-sINITIAL_MEMORY=67108864' '-sSTACK_SIZE=2097152' '-sASSERTIONS=1' '-sEXPORTED_RUNTIME_METHODS=HEAPF32' '-sGL_ENABLE_GET_PROC_ADDRESS=1' --embed-file 'game-client/BeVietnamPro-Medium.ttf@BeVietnamPro-Medium.ttf' --embed-file 'admin-dashboard/vi.json@vi.json' -o build/web/pixel.js
 if($LASTEXITCODE){throw 'Web linking failed'}
 Copy-Item game-client/web/* build/web -Force

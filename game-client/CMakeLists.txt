@@ -8,3 +8,6 @@ target_include_directories(PixelQuest PRIVATE ../.deps)
 target_link_libraries(PixelQuest PRIVATE raylib curl)
 
 configure_file(world.json world.json COPYONLY)
+
+configure_file(BeVietnamPro-Medium.ttf BeVietnamPro-Medium.ttf COPYONLY)
+configure_file(../admin-dashboard/vi.json vi.json COPYONLY)
