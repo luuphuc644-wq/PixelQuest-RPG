@@ -1,3 +1,7 @@
+const journey = require('./journey')
+const cards = require('./cards')
+const {maxHp,weapon,technique,manaOnHit}=require('./loadout')
+const encounter = require('./encounter')
 const combat = require('./combat')
 const { gear, rollDrop } = require('./loot')
 const { z } = require('zod'),
@@ -18,10 +22,17 @@ module.exports = function (route, check) {
         ])
       )[0],
     )
+    const [savedRun] = await q('SELECT data FROM journey WHERE hero=?',[h.id])
+    const j = savedRun ? JSON.parse(savedRun.data) :
+      { kills:[], wins:[], branches:[], perks:[0,0,0], dash:0, cast:0 }
+    h.perks = j.perks
+    j.cards ??= []
+    h.cards = j.cards
     const items = await q(
       'SELECT i.*,COALESCE(o.available,0) AS available FROM items i LEFT JOIN offers o ON o.item=i.id ORDER BY i.id',
     )
     for (const i of items) i.tier = gear.get(i.id)?.tier ?? (world.slots.includes(i.kind) ? 1 : 0)
+    for (const i of items) if (i.kind==='weapon') i.profile=weapon(i.id,h.role_name)
     const types = await q('SELECT * FROM monsters ORDER BY id')
     const regions = await q('SELECT * FROM regions ORDER BY id')
     const quests = await q('SELECT * FROM quests ORDER BY id')
@@ -33,6 +44,12 @@ module.exports = function (route, check) {
     const [story = { chapter: 0, stage: 0 }] = await q(
       'SELECT chapter,stage FROM campaign WHERE hero=?', [h.id],
     )
+    if(!savedRun){
+      // Migrate characters who already turned in a chapter before rooms existed.
+      for(let z=1;z<story.chapter;z++)j.wins.push(z)
+      if(h.victory&&!j.wins.includes(5))j.wins.push(5)
+    }
+    const progressAtStart = journey.progress(h,j)
     // 0: waiting for a guide, 1: hunting, 2: return to the guide.
     async function saveStory(stage) {
       story.stage = stage
@@ -46,7 +63,7 @@ module.exports = function (route, check) {
     const mobs = await q('SELECT * FROM encounters WHERE hero=?', [h.id])
     const item = (id) => items.find((i) => i.id === id),
       at = (slot) => bag.find((s) => s.slot === slot)
-    let lootName = '',
+    let event='', lootName = '',
       dirty = false,
       damage = 0,
       loot = 0
@@ -78,7 +95,7 @@ module.exports = function (route, check) {
       while (h.xp >= 100 * h.lvl) {
         h.xp -= 100 * h.lvl
         h.lvl++
-        h.hp = 90 + h.lvl * 10
+        h.hp = maxHp(h)
         h.mp = 60
         h.points += 2
       }
@@ -93,23 +110,40 @@ module.exports = function (route, check) {
       const x = int.parse(b.x),
         y = int.parse(b.y),
         near = (p, d) => Math.hypot(x - p[0], y - p[1]) <= d
-      check(
-        x >= 32 &&
-          x <= world.width - 32 &&
-          y >= 32 &&
-          y <= world.height - 32 &&
-          !map.blocks.some(
-            ([a, c, w, d]) =>
-              x > a - 12 && x < a + w + 12 && y > c - 12 && y < c + d + 12,
-          ),
-        'Blocked position',
-      )
-      h.x = x
-      h.y = y
-      if (['buy', 'sell', 'accept', 'claim', 'heal'].includes(op))
+      check(op==='rescue' || journey.free(map,x,y),'Blocked position')
+      const chamber = journey.room(h.x,h.y)
+      check(!h.zone || op==='rescue' || journey.room(x,y)===chamber,'Hãy dùng lối nối giữa hai khu')
+      h.x=x
+      h.y=y
+      if (op === 'buy' || op === 'sell')
+        check(h.zone === 0 && near(map[op], 108),
+          op === 'buy' ? 'Đến gặp An để mua đồ' : 'Đến gặp Bình để bán đồ')
+      if (['accept', 'claim', 'heal'].includes(op))
         check(!h.zone && near(map.npc, 110), 'Visit the keeper')
-      await combat.step(q, h, mobs, types, now)
-      if (op === 'storyStart' || op === 'storyClaim') {
+      if(op!=='rescue') await combat.step(q,h,mobs,types,now)
+      if (op === 'rescue') {
+        ;[h.x,h.y]=journey.landing(map,map.entry)
+        await combat.step(q,h,mobs,types,now,true)
+      } else if (op === 'passage') {
+        const link = world.links[int.parse(id)]
+        check(h.zone && link && link.slice(0,2).includes(chamber),'Sai lối đi')
+        const reverse = link[1]===chamber
+        check(near(link.slice(reverse?4:2),88),'Đến gần lối đi')
+        const dest = link[reverse?0:1]
+        if(id===7)check(progressAtStart.won,'Đường tắt mở sau khi hạ trùm')
+        check(progressAtStart.open[dest],'Hạ hai quái khác nhau để mở đường')
+        const arrival=world.landings[id].slice(reverse?0:2,reverse?2:4)
+        ;[h.x,h.y]=journey.landing(map,arrival)
+      } else if(op==='core'){
+        check(Number.isInteger(id)&&id>=0&&id<3&&progressAtStart.cores>0&&j.perks[id]<3,'Đã hết lõi hoặc đạt giới hạn')
+        j.perks[id]++
+      } else if(op==='card'){
+        check(progressAtStart.offer.includes(id),'Thẻ không thuộc lượt chọn này')
+        j.cards.push(id)
+      } else if(op==='dash'){
+        check(now-j.dash>=world.timing.dash,'Cooling down')
+        j.dash=now
+      } else if (op === 'storyStart' || op === 'storyClaim') {
         check(story.chapter === h.zone && id === h.zone, 'Wrong chapter', 409)
         check(near(map.story.npc, 108), 'Move closer to your guide')
         if (op === 'storyStart') {
@@ -123,14 +157,14 @@ module.exports = function (route, check) {
         }
       } else if (op === 'portal') {
         const forward = map.next && near(map.next, 88)
+        check(!forward || progressAtStart.won,'Hãy hạ trùm vùng này trước')
         check(forward || near(map.gate, 88), 'Move to gate')
         const dest = !h.zone ? 1 : h.zone + (forward ? 1 : -1)
         check(dest < h.zone || regions[dest]?.open_flag, 'Region closed')
-        h.zone = dest
-        ;[h.x, h.y] =
-          dest > 0 && !forward && dest < world.maps.indexOf(map)
-            ? [1360, 480]
-            : world.maps[dest].entry
+        const nextMap=world.maps[dest]
+        const point=nextMap.entry
+        ;[h.x,h.y]=journey.landing(nextMap,point)
+        h.zone=dest
         await combat.step(q, h, mobs, types, now, true)
       } else if (op === 'learn') {
         const talent = world.skills[int.parse(id)]
@@ -145,13 +179,13 @@ module.exports = function (route, check) {
         h.talents |= 1 << id
         await q('UPDATE profiles SET talents=? WHERE hero=?', [h.talents, h.id])
       } else if (op === 'heal') {
-        h.hp = 90 + 10 * h.lvl
+        h.hp = maxHp(h)
         h.mp = 60
       } else if (op === 'respawn') {
         check(h.dead)
         Object.assign(h, {
           dead: 0,
-          hp: 90 + 10 * h.lvl,
+          hp: maxHp(h),
           mp: 60,
           x: 400,
           y: 352,
@@ -205,57 +239,61 @@ module.exports = function (route, check) {
             id,
           ])
         }
-      } else if (['hit', 'skill', 'hurt'].includes(op)) {
+      } else if (['hit', 'skill', 'hurt','counter'].includes(op)) {
+        const counter=op==='counter'
+        if(counter)check(id===map.story.boss,'Sai mục tiêu')
         const spawn = world.spawns[int.parse(id)]
         check(spawn && h.zone === spawn[3], 'Outside encounter')
         const { hp, damage: atk, gold, xp } = types[spawn[2]]
         let m = mobs.find((v) => v.spawn_id === id)
         check(
-          m && near([m.x, m.y], op === 'hurt' ? 42 : stats.range),
+          m && near([m.x, m.y], op === 'hurt' ? 42 : counter ? 530 : op==='skill' ? stats.skillRange : stats.range),
           'Out of range',
         )
         check(combat.clear(map, x, y, m.x, m.y), 'Path blocked')
         check(m.revive <= now, 'Enemy defeated')
-        if (!m.hp) m.hp = hp
+        if (!m.hp) m.hp = m.maxhp
         const training = id === map.story.dummy
         if (op === 'hurt') {
           check(!training, 'The dummy cannot attack')
+          check(now-j.dash>=world.timing.immune,'Evaded')
           check(now - h.last_hit >= 700, 'Evaded')
           h.last_hit = now
-          h.hp = Math.max(
-            0,
-            h.hp -
-              Math.max(
-                1,
-                atk + (id === map.story.boss && m.hp < hp / 2 ? 6 : 0) - stats.defense,
-              ),
-          )
+          const base=atk*(id===map.story.boss?1:m.maxhp/hp)
+          const rage=id===map.story.boss&&m.hp<m.maxhp/2?4:0
+          h.hp=Math.max(0,h.hp-Math.max(2,Math.round((base+rage)*32/(32+stats.defense*1.8))))
           h.dead = Number(!h.hp)
         } else {
-          check(now - h.last_skill >= 300, 'Cooling down')
+          if(!counter)check(now-h.last_skill >= (op==='skill'?300:stats.delay-65), 'Cooling down')
           const skill = op === 'skill'
           if (skill) {
             check(
-              (training || h.mp >= stats.cost) && now - h.last_skill >= 550,
+              (training || h.mp >= stats.cost) && now - j.cast >= world.timing.skill,
               'Need mana or cooldown',
             )
+            j.cast = now
             if (!training) h.mp -= stats.cost
           }
-          h.last_skill = now
-          damage =
-            stats.attack *
-            (skill ? stats.multiplier : 1) *
-            (Math.random() * 100 < stats.crit ? 2 : 1)
+          if(!counter) h.last_skill=now
+          damage = counter ? encounter.counter(h,j,m,b.slot,now,check) : Math.round(
+            stats.attack * Math.min(1.5,cards.damageFactor(j,m,skill,now) *
+              technique(h,j,Math.hypot(m.x-h.x,m.y-h.y),now)) *
+            (skill ? stats.multiplier : stats.scale) *
+            (Math.random() * 100 < stats.crit ? 1.65 : 1))
           if (training) {
             if (story.chapter === 0 && story.stage === 1) await saveStory(2)
-          } else m.hp = Math.max(0, m.hp - damage)
+          } else {
+            m.hp = Math.max(0, m.hp - damage)
+            if(!skill&&!counter)h.mp=Math.min(60,h.mp+manaOnHit(h))
+            cards.recover(h,skill,m.hp===0)
+          }
           if (!m.hp) {
+            journey.record(j,id,h.zone)
             m.revive = now + (id === map.story.boss ? 30000 : 10000)
             if (story.chapter === h.zone && story.stage === 1 && id === map.story.boss)
               await saveStory(2)
             loot = gold
             reward(xp, gold)
-            h.mp = Math.min(60, h.mp + 4)
             if (spawn[2] === 6 && !h.victory) {
               h.victory = 1
               await q('UPDATE profiles SET victory=1 WHERE hero=?', [h.id])
@@ -324,8 +362,8 @@ module.exports = function (route, check) {
             if (op === 'sell') h.gold += Math.floor(i.price / 2) * n
           } else if (op === 'use') {
             if (i.kind === 'potion') {
-              check(h.hp < 90 + 10 * h.lvl, 'HP full')
-              h.hp = Math.min(90 + 10 * h.lvl, h.hp + i.bonus)
+              check(h.hp < maxHp(h), 'HP full')
+              h.hp = Math.min(maxHp(h), h.hp + i.bonus)
               remove(s)
             } else if (i.kind === 'mana') {
               check(h.mp < 60, 'Mana full')
@@ -368,6 +406,11 @@ module.exports = function (route, check) {
             h.name + ' ' + i.name + ' x' + n,
           ])
       }
+      if(['rescue','passage','portal','respawn'].includes(op))delete j.duel
+      else if(h.zone){
+        const boss=mobs.find(m=>m.spawn_id===map.story.boss)
+        event=encounter.advance(h,j,boss,stats,now)
+      }
       if (dirty) {
         await q('DELETE FROM bag WHERE hero=?', [h.id])
         for (const s of bag)
@@ -379,6 +422,8 @@ module.exports = function (route, check) {
           ])
       }
       h.version++
+      if (!savedRun || savedRun.data !== JSON.stringify(j))
+        await q('REPLACE INTO journey(hero,data) VALUES(?,?)',[h.id,JSON.stringify(j)])
       const fields = [
         'x',
         'y',
@@ -402,10 +447,20 @@ module.exports = function (route, check) {
         [...fields.map((k) => h[k]), h.id],
       )
     }
-    if (r.method === 'GET') await combat.step(q, h, mobs, types, now)
+    if (r.method === 'GET') {
+      const map=world.maps[h.zone]
+      if(!journey.free(map,h.x,h.y) || (h.zone && !progressAtStart.open[journey.room(h.x,h.y)])){
+        ;[h.x,h.y]=map.entry
+        await q('UPDATE heroes SET x=?,y=?,version=version+1 WHERE id=?',[h.x,h.y,h.id])
+        h.version++
+      }
+      await combat.step(q, h, mobs, types, now)
+    }
     return {
       h,
       story,
+      journey:{...journey.progress(h,j),castLeft:Math.max(0,j.cast+world.timing.skill-now),
+        dashLeft:Math.max(0,j.dash+world.timing.dash-now)},
       stats: combat.stats(h, bag, items),
       types,
       regions,
@@ -419,6 +474,8 @@ module.exports = function (route, check) {
       damage,
       loot,
       lootName,
+      event,
+      duel:j.duel?.zone===h.zone?j.duel:null,
       now,
     }
   }

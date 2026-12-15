@@ -35,14 +35,22 @@
       <div id="stats" class="row g-3 mb-4"></div>
       <div class="row g-4">
         <div class="col-lg-8">
+          <h4>Quản lý tài khoản</h4>
+          <p id="signedIn" class="text-info"></p>
           <form id="filter" class="input-group mb-2">
             <input
               class="form-control"
               id="search"
-              placeholder="Tìm tên người chơi"
+              placeholder="Tìm tên tài khoản hoặc nhân vật"
             /><button class="btn btn-warning">Tìm</button>
+            <button type="button" id="latest" class="btn btn-outline-info">Mới nhất</button>
           </form>
-          <div id="users"></div>
+          <h5 class="mt-3">Quản trị viên</h5>
+          <div id="admins" class="table-responsive"></div>
+          <details id="players" class="mb-3" open>
+            <summary class="text-warning py-2">Tài khoản người chơi</summary>
+            <div id="users" class="table-responsive"></div>
+          </details>
           <button class="btn btn-secondary" id="prev">Trước</button>
           <button class="btn btn-secondary" id="next">Sau</button>
         </div>

@@ -1,4 +1,7 @@
+const {maxHp,weapon}=require('./loadout')
 const world = require('../game-client/world.json')
+const journey=require('./journey')
+const cards = require('./cards')
 function clear(map, x, y, tx, ty) {
   // Segment/rectangle intersection using interval clipping on each axis.
   for (const [a, b, w, h] of map.blocks) {
@@ -22,33 +25,35 @@ function clear(map, x, y, tx, ty) {
   return true
 }
 function stats(h, bag, items) {
-  const [, range, attack, defense, speed, crit] = world.classes.find(
+  const [, skillRange, attack, defense, speed, crit] = world.classes.find(
     (c) => c[0] === h.role_name,
   )
   const gear = (slot) =>
     items.find((i) => i.id === bag.find((s) => s.slot === slot)?.item)?.bonus ||
     0
+  const has = id => h.cards?.includes(id)
+  const profile=weapon(bag.find(s=>s.slot===40)?.item,h.role_name)
   return {
-    range,
+    ...profile, maxHp:maxHp(h), skillRange,
     attack:
       14 +
       h.lvl * 2 +
-      h.power +
+      h.power + 2*h.perks[0] +
       attack +
       gear(40) +
       gear(46) +
       gear(47) +
       (h.talents & 1 ? 4 : 0),
     defense:
-      defense +
+      defense + h.perks[1] + (has(cards.GUARD) && h.hp < .4*maxHp(h) ? 6 : 0) +
       gear(41) +
       gear(42) +
       gear(43) +
       gear(45) +
       (h.talents & 2 ? 3 : 0),
-    speed: speed + gear(44),
-    crit: crit + (h.talents & 4 ? 15 : 0),
-    cost: h.talents & 8 ? 7 : 12,
+    speed: speed + 6*h.perks[2] + gear(44) + (has(cards.HASTE) ? 16 : 0),
+    crit: Math.min(48,crit + (has(cards.FOCUS) ? 6 : 0) + (h.talents & 4 ? 15 : 0)),
+    cost: (h.talents & 8 ? 7 : 12) - (has(cards.FLOW) ? 2 : 0),
     multiplier: h.talents & 16 ? 4 : 3,
   }
 }
@@ -58,26 +63,29 @@ async function step(q, h, mobs, types, now, reset = false) {
   const rows = []
   for (const [i, [sx, sy, t, zone]] of world.spawns.entries()) {
     if (zone !== h.zone) continue
+    const maxhp = Math.round(types[t].hp*journey.scale(zone,sx,sy,i===map.story.boss))
     const p = positions.find((v) => v.spawn_id === i)
     let m = mobs.find((v) => v.spawn_id === i)
     if (!m) {
-      m = { spawn_id: i, hp: types[t].hp, revive: 0 }
+      m = { spawn_id: i, hp: maxhp, revive: 0 }
       mobs.push(m)
     }
+    m.maxhp=maxhp
+    m.hp=Math.min(m.hp,maxhp)
     if (i === map.story.dummy) {
       // Ignore any position, health or respawn saved for the former village boss.
       Object.assign(m, { x: sx, y: sy, hp: 1, revive: 0 })
       continue
     }
-    const fresh = reset || !p || p.updated < m.revive || now - p.updated > 30000
+    const fresh = reset || !p || !clear(map,p.x,p.y,p.x,p.y) || journey.room(p.x,p.y)!==journey.room(sx,sy) || p.updated < m.revive || now - p.updated > 30000
     m.x = fresh ? sx : p.x
     m.y = fresh ? sy : p.y
-    if (!m.hp && m.revive <= now) m.hp = types[t].hp
+    if (!m.hp && m.revive <= now) m.hp = maxhp
     if (!fresh && m.hp) {
       const d = Math.hypot(h.x - m.x, h.y - m.y)
-      const angry = i === map.story.boss && m.hp < types[t].hp / 2
+      const angry = i === map.story.boss && m.hp < maxhp / 2
       const chase =
-        d < (angry ? 390 : 240) &&
+        journey.room(h.x,h.y)===journey.room(sx,sy) && d < (angry ? 390 : 240) &&
         Math.hypot(h.x - sx, h.y - sy) < (angry ? 460 : 300)
       const dx = (chase ? h.x : sx + 28 * Math.sin(now / 1000 + i)) - m.x
       const dy = (chase ? h.y : sy + 22 * Math.cos(now / 1000 + i)) - m.y

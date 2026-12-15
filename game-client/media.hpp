@@ -10,7 +10,7 @@ struct Media{
  int beat=0;
  double next=0;
  // 4 roles x 10 actions, four 72x72 pixel frames per row.
- int armor=0;
+ int armor=0,held=-1,glow=0;
  void bake(int tint){
   armor=tint;
 
@@ -18,16 +18,16 @@ struct Media{
   for(int role=0;role<4;role++)for(int mode=0;mode<MotionCount;mode++)for(int f=0;f<4;f++){
    int a=f*72+35,b=(role*MotionCount+mode)*72+58;
    int swing=f==1?1:f==3?-1:0;
-   if(mode==Dodge)a+=swing*7;
+   if(mode==Attack){a+=f==0?-4:f==2?4:0;b+=f==2?3:0;}
+   if(mode==Dodge){a+=swing*4;b+=4;}
    if(mode==Hurt)a-=6-f*2;
    if(mode==Death)b+=f*4;
-   if(mode==Idle||mode==Talk)b-=abs(swing)*2;
-   if(mode==Cast)b-=f*3;
-   actor(a,b,0,mode==Walk?swing*3:mode==Run?swing*6:0,1,3,role,armor);
-   if(mode==Cast||mode==Attack){
-    int reach=10+5*(f<3?f:1);
-    box(a+reach,b-22,9,5,mode==Cast?mint:gold);
-    if(mode==Cast)DrawCircleLines(a+17,b-22,5+f*3,col(mint));
+   if(mode==Talk)b-=abs(swing);
+   if(mode==Cast)b-=f==2?4:f==1?2:0;
+   actor(a,b,0,mode==Walk?swing*3:mode==Run?swing*6:0,1,3,role,armor,held,(mode==Attack||mode==Cast)?(f==2?2:f==1?1:0):0,glow,f,mode==Run||mode==Dodge,mode==Hurt||(mode==Idle&&f==3));
+   if(mode==Cast){
+    int tint[]={mint,0xffb363,0xd098ff,0xff7394};
+    glyph(Star,a+20,b-25,tint[role],f==1?2:1);
    }
    if(mode==Dodge)for(int i=0;i<3;i++)box(a-25,b-12-i*9,7+f*3,2,mint);
    if(mode==Drink){box(a+11,b-12-f*5,8,9,0xe84859);box(a+13,b-15-f*5,4,3,cream);}
@@ -63,11 +63,17 @@ struct Media{
   }
  }
  void draw(int role,Motion m,double elapsed,int x,int y,int face,int scale=1){
-  static const float times[]={.28f,.13f,.085f,.065f,.09f,.04f,.06f,.12f,.19f,.1f};
+  static const float times[]={.28f,.13f,.085f,.065f,.09f,.05f,.06f,.12f,.19f,.1f};
   int f=int(elapsed/times[m]);
-  f=(m<=Run||m==Talk)?f%4:std::min(3,f);
+  if(m==Idle){
+   // Short blink every few breaths.
+   int beat=int(elapsed*12)%48;
+   f=beat==47?3:(beat%16<5?0:beat%16<12?1:2);
+  }else f=(m<=Run||m==Talk)?f%4:std::min(3,f);
   Rectangle src={float(f*72),float(sheet.texture.height-(role*MotionCount+m+1)*72),float(72*face),-72};
-  DrawTexturePro(sheet.texture,src,{float(x),float(y),72.f*scale,72.f*scale},{36.f*scale,58.f*scale},m==Death?f*26.f:0.f,m==Hurt?PINK:WHITE);
+  if(m==Dodge)for(int i=3;i>0;i--)
+   DrawTexturePro(sheet.texture,src,{float(x-i*face*10),float(y),72.f,72.f},{36,58},face*12.f,Fade(SKYBLUE,.5f-i*.11f));
+  DrawTexturePro(sheet.texture,src,{float(x),float(y),72.f*scale,72.f*scale},{36.f*scale,58.f*scale},m==Death?f*26.f:m==Dodge?face*(16.f-f*3):m==Hurt?-face*(3-f)*6.f:0.f,m==Hurt&&f%2==0?PINK:WHITE);
  }
  void close(){
   UnloadRenderTexture(sheet);

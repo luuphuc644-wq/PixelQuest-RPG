@@ -32,8 +32,17 @@ async function api(path, body, method = body ? 'POST' : 'GET') {
   if (!r.ok) throw Error(vi(j.error.message))
   return j.data
 }
+let refreshId = 0
+let query = ''
+let moreHeroes = false
 function reset() {
+  refreshId++
+  query = ''
   token = ''
+  page = 1
+  el('players').open = true
+  el('signedIn').textContent = ''
+  el('search').value = ''
   el('dash').hidden = el('out').hidden = true
   el('login').hidden = false
 }
@@ -75,13 +84,15 @@ function edit(key, row, field) {
   })
   return b
 }
-async function load() {
+async function load(accountsOnly = false) {
+  const id = ++refreshId
   const d = await api(
     'admin/dashboard?page=' +
       page +
       '&search=' +
-      encodeURIComponent(el('search').value),
+      encodeURIComponent(query) + (accountsOnly ? '&accounts=1' : ''),
   )
+  if (id !== refreshId || !token) return
   el('dash').hidden = el('out').hidden = false
   el('login').hidden = true
   el('stats').replaceChildren(
@@ -95,18 +106,25 @@ async function load() {
       return div
     }),
   )
-  table(
-    'users',
-    ['ID', 'Tài khoản', 'Đăng nhập gần nhất', 'Quyền'],
-    d.users.map((u) => [
-      u.id,
-      u.username,
-      u.last_login && new Date(u.last_login).toLocaleString(),
-      u.admin ? 'Admin' : edit('users', u, 'locked'),
-    ]),
-  )
+  const admins = d.admins ?? d.users.filter(u => Number(u.admin) === 1)
+  const players = d.users.filter(u => Number(u.admin) === 0)
+  const columns = ['ID', 'Tài khoản', 'Đăng nhập gần nhất', 'Trạng thái']
+  const accountRow = u => [
+    u.id, u.username,
+    u.last_login ? new Date(u.last_login).toLocaleString('vi-VN') : 'Chưa đăng nhập',
+    Number(u.locked) ? 'Đã khóa' : 'Hoạt động',
+  ]
+  table('admins', columns, admins.map(accountRow))
+  table('users', [...columns, 'Thao tác'], players.map(u =>
+    [...accountRow(u), edit('users', u, 'locked')]))
+  if (!admins.length) el('admins').textContent = 'Không có quản trị viên trên trang này.'
+  if (!players.length) el('users').textContent = 'Không có người chơi trên trang này.'
+  el('players').querySelector('summary').textContent =
+    'Tài khoản người chơi (' + players.length + ' trên trang này)'
   el('prev').disabled = page === 1
-  el('next').disabled = d.users.length < 20 && d.heroes.length < 20
+  if (!accountsOnly) moreHeroes = d.heroes.length === 20
+  el('next').disabled = !(d.moreUsers ?? d.users.length === 20) && !moreHeroes
+  if (accountsOnly) return
   for (const [k, f] of [
     ['items', 'price'],
     ['quests', 'gold'],
@@ -184,11 +202,15 @@ el('login').onsubmit = run(async () => {
     password,
   })
   token = data.access
-  if (!data.admin) {
-    await api('auth/logout', {})
-    reset()
+  if (Number(data.admin) !== 1) {
+    try {
+      await api('auth/logout', {})
+    } finally {
+      reset()
+    }
     throw Error('Cần quyền quản trị')
   }
+  el('signedIn').textContent = 'Đang đăng nhập với quyền quản trị viên · ' + data.username
   await load()
 })
 el('out').onclick = run(async () => {
@@ -198,8 +220,31 @@ el('out').onclick = run(async () => {
     reset()
   }
 })
+let refreshing = false
+async function refreshAccounts() {
+  if (refreshing || !token || document.hidden || el('dash').hidden ||
+      page !== 1 || query || el('popup').open || el('msg').textContent) return
+  refreshing = true
+  try {
+    await load(true)
+  } catch (err) {
+    el('msg').textContent = err.message
+  } finally {
+    refreshing = false
+  }
+}
+setInterval(refreshAccounts, 5000)
+document.addEventListener('visibilitychange', refreshAccounts)
+el('latest').onclick = run(() => {
+  el('search').value = query = ''
+  el('players').open = true
+  page = 1
+  return load()
+})
 el('filter').onsubmit = run(() => {
   page = 1
+  query = el('search').value.trim()
+  el('players').open = true
   return load()
 })
 el('prev').onclick = run(() => {

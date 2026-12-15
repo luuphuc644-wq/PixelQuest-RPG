@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict')
 module.exports = async () => {
+  require('./cards-test')
+  require('./encounter-test')
   const db = require('./db')
   await db.migrate()
   await db.migrate()
@@ -67,22 +69,43 @@ module.exports = async () => {
     )
     if (result) state = result
   }
+  assert.deepEqual(state.journey.offer,[])
+  await act('card',0,{},400)
   await act('save', 0, { x: 300, y: 200 }, 400)
-  await act('buy', 3, {}, 400)
-  await act('buy', 1, { quantity: -1 }, 400)
+  const world=require('../game-client/world.json')
+  const market=world.maps[0]
+  const spot = ([x,y])=>({x,y})
+  await act('buy', 1, {}, 400)
+  await act('buy', 1, spot(market.sell), 400)
+  await act('sell', 0, {...spot(market.buy),slot:0}, 400)
+  await act('buy', 3, spot(market.buy), 400)
+  await act('buy', 1, { ...spot(market.buy),quantity: -1 }, 400)
   await act('accept', 1)
-  await act('portal', 0, { x: 1470, y: 480 })
+  await act('portal',0,spot(market.gate))
   await act('hit', 0, { x: 385, y: 140 }, 400)
   await act('hit', 7, { x: 180, y: 480 }, 400)
   await act('hit', 10, { x: 385, y: 450 }, 400)
   console.log('PASS server obstruction, distance, wrong zone')
+  await act('passage',0,{x:1480,y:210},400)
+  await act('save',0,{x:1710,y:460},400)
+  await act('portal',0,{x:1480,y:480},400)
+  await act('dash',0,{x:385,y:450})
+  await act('hurt',0,{x:385,y:450},400)
+  await act('dash',0,{x:385,y:450},400)
+  assert.equal(state.h.hp,100)
   for (const id of [0, 1, 2, 5, 8]) {
-    await new Promise((r) => setTimeout(r, 580))
+    await new Promise((r) => setTimeout(r, 1630))
     const [x, y] = require('../game-client/world.json').spawns[id]
     await act('skill', id, { x, y })
     await act('hit', id, { x, y }, 400)
   }
   assert.equal(state.h.lvl, 2)
+  assert.equal(state.journey.cores,1)
+  const beforeSpeed=state.stats.speed
+  await act('core',2,{x:870,y:850})
+  assert.equal(state.stats.speed,beforeSpeed+6)
+  await act('core',2,{x:870,y:850},400)
+  console.log('PASS blocked bypass, dash immunity, cooldown and level core')
   assert.equal(state.drops.length, 5)
   const drop = state.drops.at(-1)
   await act('pickup', drop.id, { x: drop.x, y: drop.y })
@@ -94,13 +117,21 @@ module.exports = async () => {
   console.log('PASS pickup once, split, merge and sort')
 
   await act('portal', 0, { x: 96, y: 480 })
+  const hand = state.journey.offer
+  assert.equal(new Set(hand).size,3)
+  assert.deepEqual((await call(path)).journey.offer,hand)
+  await act('card',99,{},400)
+  await act('card',hand[0])
+  await act('card',hand[1],{},400)
+  assert.deepEqual((await call(path)).journey.deck,[hand[0]])
+  console.log('PASS draft, invalid selection, spending once, persisted card')
   const payload = { version: state.h.version }
   await act('claim', 1, payload, 200, 'once')
   const balance = state.h.gold
   await act('claim', 1, payload, 200, 'once')
   assert.equal(state.h.gold, balance)
   await act('claim', 1, {}, 409)
-  await act('buy', 3, { price: 0 })
+  await act('buy', 3, { ...spot(market.buy),price: 0 })
   assert.equal(state.h.gold, balance - 60)
   await act('use', 0, { slot: state.bag.find((s) => s.item === 3).slot })
   await act('learn', 2, {}, 400)
@@ -116,7 +147,7 @@ module.exports = async () => {
   console.log(
     'PASS ownership, collision, shop, combat, level, claim, equip, conflict, reload',
   )
-  const race = { op: 'buy', id: 1, x: 640, y: 464, version: state.h.version }
+  const race = { op: 'buy', id: 1, ...spot(market.buy), version: state.h.version }
   const copies = await Promise.all(
     [1, 2].map(() => call(path + '/action', race, 200, 'same-request')),
   )
@@ -132,14 +163,36 @@ module.exports = async () => {
   }
   await call('characters', { name: 'Extra' }, 400)
   await login('tester')
+  // Only the traversal fixtures start with previously cleared zones.
+  const cleared = JSON.stringify({wins:[1,2,3,4,5],kills:[],branches:[],dash:0,cast:0,perks:[0,0,0]})
+  await db.pool.execute('REPLACE INTO journey VALUES(?,?)',[hero.id,cleared])
   for (let zone = 1; zone <= 5; zone++) {
-    await act('portal', 0, { x: 1480, y: 480 })
+    if(zone>1)await act('passage',7,spot(world.links[7].slice(2)))
+    await act('portal',0,spot(zone===1?market.gate:world.maps[zone-1].next))
     assert.equal(state.h.zone, zone)
     assert(state.mobs.length > 0)
+    if(zone===2||zone===3){
+      const config=require('../game-client/world.json')
+      for(const [id,reverse] of [[0,false],[2,false],[2,true],[0,true],[1,false],[3,false],[3,true],[1,true]]){
+        const [x,y]=config.links[id].slice(reverse?4:2)
+        await act('passage',id,{x,y})
+        const [ax,ay]=config.landings[id].slice(reverse?0:2)
+        assert.deepEqual([state.h.x,state.h.y],[ax,ay])
+        await act('save',0,{x:ax+8,y:ay+8})
+      }
+    }
   }
   for (let zone = 4; zone >= 0; zone--) {
     await act('portal', 0, { x: 96, y: 480 })
     assert.equal(state.h.zone, zone)
+    if(zone){
+      const {x,y}=state.h
+      await act('save',0,{x:x-8,y})
+      if(zone===1){
+        await act('rescue',0,{x:1360,y:480})
+        assert.equal(state.h.x,194)
+      }
+    }
   }
   console.log('PASS classes, skill prerequisites, all six maps')
   await login('second')
@@ -157,20 +210,42 @@ module.exports = async () => {
     })
   }
   for (const item of [13, 4, 7, 8, 9, 10, 11, 12]) {
-    await use('buy', item)
+    await use('buy', item, 0, ...market.buy)
     await use('use', 0, f.bag.find((s) => s.item === item).slot)
   }
   assert.equal(f.bag.filter((s) => s.slot >= 40).length, 8)
   assert(f.stats.attack > 40 && f.stats.defense >= 16 && f.stats.speed > 155)
   await use('unequip', 0, 46)
-  await use('sell', 0, f.bag.find((s) => s.item === 11).slot)
-  for (let z = 1; z <= 5; z++) await use('portal', 0, 0, 1480, 480)
+  const wallet=f.h.gold
+  await use('sell', 0, f.bag.find((s) => s.item === 11).slot, ...market.sell)
+  assert.equal(f.h.gold,wallet+50)
+  console.log('PASS distinct village merchants, wrong counter rejected and sale credited')
+  await db.pool.execute('REPLACE INTO journey VALUES(?,?)',[fighter.id,cleared])
+  for(let z=1;z<=5;z++){
+    if(z>1)await use('passage',7,0,...world.links[7].slice(2,4))
+    await use('portal',0,0,...(z===1?market.gate:world.maps[z-1].next))
+  }
   const boss = require('../game-client/world.json').spawns.findIndex(
     (p) => p[2] === 6,
   )
-  for (let i = 0; i < 5 && !f.h.victory; i++) {
-    await new Promise((r) => setTimeout(r, 580))
-    await use('skill', boss, 0, 2600, 1440)
+  await use('passage',0,0,1480,210)
+  await use('passage',2,0,2600,860)
+  await use('passage',5,0,3104,1440)
+  await use('tick',0,0,4160,1440)
+  assert(f.duel.cast.areas.length>0)
+  await new Promise(r=>setTimeout(r,1570))
+  await use('tick',0,0,4160,1440)
+  assert(f.duel.prompt && f.h.hp<124)
+  const pressed=f.duel.prompt.key
+  await use('counter',boss,pressed,4160,1440)
+  assert(f.damage>150 && !f.duel.prompt)
+  await call('characters/'+fighter.id+'/action',{op:'counter',id:boss,slot:pressed,x:4160,y:1440,version:f.h.version},400)
+  console.log('PASS dragon telegraph, damage, random counter and no replay')
+  for(let i=0;i<24&&!f.h.victory;i++){
+    if(f.duel?.prompt)await use('counter',boss,f.duel.prompt.key,4160,1440)
+    else if(f.h.mp>=12&&!f.journey.castLeft)await use('skill',boss,0,4160,1440)
+    else await use('hit',boss,0,4160,1440)
+    await new Promise(r=>setTimeout(r,565))
   }
   assert.equal(f.h.victory, 1)
   console.log('PASS eight slots, unequip, sell, dragon victory')
@@ -221,6 +296,10 @@ module.exports = async () => {
       'http://127.0.0.1:' + server.address().port,
       password,
       'tester',
+      async () => {
+        // Only the temporary browser fixture starts near Dragon.
+        await db.pool.execute('UPDATE heroes SET zone=5,x=3990,y=1440,hp=100 WHERE id=?',[hero.id])
+      },
     )
   const dashboard = await call('admin/dashboard')
   const uid = dashboard.users.find((u) => u.username === 'tester').id
@@ -244,10 +323,9 @@ module.exports = async () => {
   }
   assert.equal((await call('admin/dashboard')).history.length, 14)
   // Isolated fixture: speed up six fights without changing any live heroes.
-  const world = require('../game-client/world.json')
   const mage = (await call('characters')).find(h => h.role_name === 'Mage')
   const storyPath = 'characters/' + mage.id
-  await db.pool.execute('UPDATE heroes SET power=600 WHERE id=?', [mage.id])
+  await db.pool.execute('UPDATE heroes SET power=2000 WHERE id=?', [mage.id])
   let campaignHero = await call(storyPath)
   const { rollDrop, gear } = require('./loot')
   for (let zone = 0; zone < 6; zone++) {
@@ -329,11 +407,39 @@ module.exports = async () => {
       assert.equal(campaignHero.mobs[0].hp, 1)
       console.log('PASS stationary dummy, free practice, no damage, loot or XP farming')
     } else {
+      const clearRoom=async room=>{
+        const ids=world.spawns.map((s,i)=>[s,i]).filter(([s])=>s[3]===zone &&
+          require('./journey').room(...s)===room && s[2]<6).slice(0,2)
+        assert.equal(ids.length,2)
+        for(const [pos,i] of ids){
+          await new Promise(r=>setTimeout(r,530))
+          await storyAction('hit',i,pos)
+        }
+      }
+      await clearRoom(0)
+      if(zone===1){
+        await storyAction('passage',1,[800,862])
+        await clearRoom(2)
+        await storyAction('passage',1,world.links[1].slice(4))
+      }
+      const south=zone%2===0
+      await storyAction('passage',south?1:0,south?[800,862]:[1480,210])
+      await clearRoom(south?2:1)
+      assert(campaignHero.journey.open[3])
+      if(zone===1)assert.equal(campaignHero.journey.cores,1+Math.floor(campaignHero.h.lvl/2))
+      await storyAction('passage',south?3:2,south?[1490,1440]:[2600,860])
+      await storyAction('passage',5,world.links[5].slice(2),400)
+      await clearRoom(3)
+      assert(campaignHero.journey.open[5])
+      await storyAction('passage',5,world.links[5].slice(2))
+      await new Promise(r=>setTimeout(r,530))
       await storyAction('hit', boss, world.spawns[boss])
       const prize = campaignHero.drops.at(-1)
       assert.equal(gear.get(prize.item).tier, zone + 1)
       await storyAction('pickup', prize.id, [prize.x, prize.y])
       assert(campaignHero.bag.some(s => s.item === prize.item))
+      assert(campaignHero.journey.won)
+      await storyAction('rescue',0,world.spawns[boss])
     }
     campaignHero = await call(storyPath)
     assert.equal(campaignHero.story.stage, 2)
@@ -343,6 +449,7 @@ module.exports = async () => {
     await storyAction('storyClaim', zone, npc, 409)
     campaignHero = await call(storyPath)
     assert.deepEqual(campaignHero.story, { chapter: zone + 1, stage: 0 })
+    if(zone>0&&zone<5)await storyAction('passage',7,world.links[7].slice(2))
     if (zone < 5) await storyAction('portal', 0, map.next || map.gate)
   }
   console.log('PASS six story guides, five bosses, rewards, reload and duplicate rejection')
@@ -386,6 +493,18 @@ module.exports = async () => {
   assert.equal(latest.monsters[2].damage, 17)
   assert.equal(latest.offers.find((v) => v.id === offer.id).available, 0)
   console.log('PASS advanced admin catalogs')
+  const fixtures = Array.from({ length: 21 }, (_, i) =>
+    ['pageuser' + i, 'pageuser' + i + '@test.net', 'disabled'])
+  await db.pool.query('INSERT INTO users(username,email,passhash) VALUES ?', [fixtures])
+  const firstPage = await call('admin/dashboard?accounts=1')
+  assert.equal(firstPage.users.length, 20)
+  assert.equal(firstPage.users[0].username, 'pageuser20')
+  assert.equal(firstPage.moreUsers, true)
+  assert(firstPage.admins.some(u => u.username === 'second'))
+  const secondPage = await call('admin/dashboard?accounts=1&page=2')
+  assert(secondPage.users.some(u => u.username === 'tester'))
+  assert.equal(secondPage.moreUsers, false)
+  console.log('PASS newest-first pagination and separate admins')
   auth = player
   await call(path, undefined, 401)
   console.log('PASS admin RBAC, changes, audit and lock')

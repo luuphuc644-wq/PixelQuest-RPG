@@ -215,9 +215,10 @@ route('post', '/characters', async (q, b, u) => {
     require('../game-client/world.json').classes.some((c) => c[0] === role),
     'Unknown class',
   )
-  const h = await q('INSERT INTO heroes(owner,name) VALUES(?,?)', [
+  const h = await q('INSERT INTO heroes(owner,name,hp) VALUES(?,?,?)', [
     u.id,
     name.parse(b.name),
+    require('./loadout').maxHp({role_name:role,lvl:1}),
   ])
   await q('INSERT INTO profiles(hero,role_name) VALUES(?,?)', [
     h.insertId,

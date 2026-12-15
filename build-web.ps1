@@ -14,8 +14,8 @@ NODE_JS=r'$node'
 $env:EMSDK_PYTHON=$python
 $env:PYTHONUTF8=1
 $env:PATH=(Split-Path $python)+';'+$env:PATH
-$raw=Get-Content game-client/world.json -Raw
-Set-Content .deps/world.inc ('R"PQ('+$raw+')PQ"') -Encoding ascii
+$raw=Get-Content game-client/world.json -Raw -Encoding UTF8
+[IO.File]::WriteAllText((Join-Path $PSScriptRoot '.deps/world.inc'),('R"PQ('+$raw+')PQ"'),[Text.UTF8Encoding]::new($false))
 $env:EMCC_CORES=4
 New-Item -ItemType Directory -Force build/web,build/web-obj | Out-Null
 $flags=@('-DPLATFORM_WEB','-DGRAPHICS_API_OPENGL_ES2','-I.deps/raylib-5.5/src','-O2')
@@ -28,6 +28,6 @@ foreach($module in 'rcore','rshapes','rtextures','rtext','rmodels','utils','raud
  }
  $objects+=$obj
 }
-& $python "$sdk/emscripten/em++.py" @flags -std=c++17 -I.deps game-client/main.cpp @objects '-sUSE_GLFW=3' '-sALLOW_MEMORY_GROWTH=1' '-sINITIAL_MEMORY=67108864' '-sSTACK_SIZE=2097152' '-sASSERTIONS=1' '-sEXPORTED_RUNTIME_METHODS=HEAPF32' '-sGL_ENABLE_GET_PROC_ADDRESS=1' --embed-file 'game-client/BeVietnamPro-Medium.ttf@BeVietnamPro-Medium.ttf' --embed-file 'admin-dashboard/vi.json@vi.json' -o build/web/pixel.js
+& $python "$sdk/emscripten/em++.py" @flags -std=c++17 -I.deps game-client/main.cpp @objects '-sUSE_GLFW=3' '-sALLOW_MEMORY_GROWTH=1' '-sINITIAL_MEMORY=67108864' '-sSTACK_SIZE=2097152' '-sASSERTIONS=1' '-sEXPORTED_RUNTIME_METHODS=HEAPF32' '-sGL_ENABLE_GET_PROC_ADDRESS=1' --embed-file 'game-client/BeVietnamPro-Medium.ttf@BeVietnamPro-Medium.ttf' --embed-file 'game-client/sunset.png@sunset.png' --embed-file 'admin-dashboard/vi.json@vi.json' -o build/web/pixel.js
 if($LASTEXITCODE){throw 'Web linking failed'}
 Copy-Item game-client/web/* build/web -Force

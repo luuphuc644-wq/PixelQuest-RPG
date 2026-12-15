@@ -6,8 +6,8 @@
   <link rel="stylesheet" href="game.css" />
   <main>
     <header>
-      <strong>PIXELQUEST</strong><span id="info">Đang tải…</span
-      ><button id="full">Toàn màn hình</button>
+      <strong><i aria-hidden="true"></i>PIXELQUEST</strong><span id="info">Đang tải…</span
+      ><button id="full"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="2" d="M1 6V1h5m4 0h5v5m0 4v5h-5m-4 0H1v-5"/></svg>Toàn màn hình</button>
     </header>
     <canvas
       tabindex="0"
@@ -16,9 +16,17 @@
       height="720"
       aria-label="Trò chơi nhập vai PixelQuest"
     ></canvas>
-    <footer>
-      WASD di chuyển · Shift chạy · Space né · E tương tác · J tấn công · K kỹ
-      năng · T nâng cấp · Esc tạm dừng
+    <footer aria-label="Phím tắt">
+      <span><kbd>WASD</kbd> Di chuyển</span>
+      <span><kbd>Shift</kbd> Chạy</span>
+      <span><kbd>Space</kbd> Lướt</span>
+      <span><kbd>E</kbd> Tương tác</span>
+      <span><kbd>J</kbd> Đánh</span>
+      <span><kbd>K</kbd> Kỹ năng</span>
+      <span><kbd>V</kbd> Thẻ</span>
+      <span><kbd>L</kbd> Lõi</span>
+      <span><kbd>R</kbd> Về đầu vùng</span>
+      <span><kbd>Esc</kbd> Tạm dừng</span>
     </footer>
   </main>
   <script src="boot.js"></script>

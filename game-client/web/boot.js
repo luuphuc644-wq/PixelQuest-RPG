@@ -10,7 +10,10 @@ var Module = {
     info.textContent = 'Không thể tải game. Vui lòng tải lại.'
   },
 }
-document.querySelector('#full').onclick = () => canvas.requestFullscreen()
+document.querySelector('#full').onclick = async () => {
+  await canvas.requestFullscreen()
+  canvas.focus()
+}
 canvas.oncontextmenu = (e) => e.preventDefault()
 canvas.addEventListener('pointerdown', () => canvas.focus())
 window.addEventListener('keydown', (e) => {

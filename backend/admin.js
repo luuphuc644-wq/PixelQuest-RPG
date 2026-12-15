@@ -15,13 +15,19 @@ module.exports = function (route, check) {
       'SELECT COUNT(*) AS total,COALESCE(SUM(locked),0) AS locked,(SELECT COUNT(*) FROM heroes) AS heroes,(SELECT COUNT(*) FROM history WHERE action IN ("buy","sell")) AS trades FROM users',
     )
     const users = await q(
-      'SELECT id,username,locked,admin,last_login FROM users WHERE username LIKE ? ORDER BY id LIMIT 20 OFFSET ' +
+      'SELECT id,username,locked,admin,last_login FROM users WHERE admin=0 AND username LIKE ? ORDER BY id DESC LIMIT 21 OFFSET ' +
         (page - 1) * 20,
       ['%' + search + '%'],
     )
-    return {
+    const accounts = {
       stats,
-      users,
+      users: users.slice(0, 20),
+      moreUsers: users.length > 20,
+      admins: await q('SELECT id,username,locked,admin,last_login FROM users WHERE admin=1 ORDER BY id DESC'),
+    }
+    if (r.query.accounts === '1') return accounts
+    return {
+      ...accounts,
       heroes: await q(
         'SELECT id,name,owner,role_name,lvl,zone,gold FROM heroes JOIN profiles ON hero=id WHERE name LIKE ? ORDER BY id LIMIT 20 OFFSET ' +
           (page - 1) * 20,

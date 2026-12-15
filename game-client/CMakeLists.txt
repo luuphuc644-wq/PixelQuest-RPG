@@ -7,6 +7,7 @@ add_executable(PixelQuest main.cpp)
 target_include_directories(PixelQuest PRIVATE ../.deps)
 target_link_libraries(PixelQuest PRIVATE raylib curl)
 
+configure_file(sunset.png sunset.png COPYONLY)
 configure_file(world.json world.json COPYONLY)
 
 configure_file(BeVietnamPro-Medium.ttf BeVietnamPro-Medium.ttf COPYONLY)
