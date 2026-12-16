@@ -8,3 +8,5 @@ INSERT IGNORE INTO profiles(hero) SELECT id FROM heroes;
 
 INSERT IGNORE INTO monsters VALUES (7,'Training Dummy',1,0,0,0,0),(8,'Moonfang',175,14,40,95,92),(9,'Stone Eye',245,18,62,125,68),(10,'Gaoler',320,21,95,185,77),(11,'Ash Regent',420,25,130,245,87);
 UPDATE monsters SET name='Training Dummy',hp=1,damage=0,gold=0,xp=0,speed=0 WHERE id=7 AND name='Briar King';
+
+INSERT IGNORE INTO monsters VALUES (12,'Mire Witch',53,10,10,35,84),(13,'Frost Wisp',84,14,15,56,103),(14,'Veil Reaper',106,17,22,70,106),(15,'Cinder Imp',121,19,25,81,110),(16,'Brass Warden',182,21,37,102,73);

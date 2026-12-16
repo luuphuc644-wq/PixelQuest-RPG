@@ -43,7 +43,7 @@ void txt(string s,int x,int y,int size=20,int c=cream){DrawTextEx(uiFont,s.c_str
 void center(string s,int x,int y,int size=20,int c=cream){txt(s,x-widthOf(s,size)/2,y,size,c);}
 // 9-pixel silhouettes shared by the HUD, menus and card illustrations.
 enum Glyph { Person,Lock,Mail,Eye,Play,Pack,Chart,Book,Gem,Stack,SoundMark,
-             Coin,Bolt,Feather,Heart,Blade,Shield,Flame,Boot,Cross,Plus,Back,MapPin,Star,Door };
+             Coin,Bolt,Feather,Heart,Blade,Shield,Flame,Boot,Cross,Plus,Back,MapPin,Star,Door,BowMark,StaffMark,TwinMark,HammerMark };
 void glyph(int id,int x,int y,int c=gold,int s=2){
  static const int rows[][9]={
   {56,124,124,124,56,0,254,511,511}, {56,68,68,254,254,238,238,254,254},
@@ -58,7 +58,11 @@ void glyph(int id,int x,int y,int c=gold,int s=2){
   {30,62,30,60,124,252,230,511,254}, {0,130,68,40,16,40,68,130,0},
   {0,16,16,16,254,16,16,16,0}, {0,32,64,128,511,128,64,32,0},
   {56,124,238,198,238,124,56,16,16}, {16,16,56,56,511,56,56,16,16},
-  {248,136,132,130,159,130,132,136,248}
+  {248,136,132,130,159,130,132,136,248},
+  {192,176,136,134,511,134,136,176,192},
+  {4,14,47,26,60,96,192,384,256},
+  {257,387,455,238,124,56,254,198,257},
+  {248,248,50,62,50,48,48,48,48}
  };
  x-=s*9/2;y-=s*9/2;
  for(int i=0;i<9;i++)for(int j=0;j<9;j++)if(rows[id][i]&(256>>j)){

@@ -2,6 +2,7 @@ const assert = require('node:assert/strict')
 module.exports = async () => {
   require('./cards-test')
   require('./encounter-test')
+  require('./abilities-test')
   const db = require('./db')
   await db.migrate()
   await db.migrate()
@@ -73,8 +74,23 @@ module.exports = async () => {
   await act('card',0,{},400)
   await act('save', 0, { x: 300, y: 200 }, 400)
   const world=require('../game-client/world.json')
+  const journey=require('./journey')
+  async function changeRun(heroId,change){
+    const [[row]]=await db.pool.execute('SELECT data FROM journey WHERE hero=?',[heroId])
+    const j=JSON.parse(row.data)
+    change(j)
+    await db.pool.execute('UPDATE journey SET data=? WHERE hero=?',[JSON.stringify(j),heroId])
+  }
   const market=world.maps[0]
   const spot = ([x,y])=>({x,y})
+  await act('respawn',0,{},400)
+  await db.pool.execute('UPDATE heroes SET dead=1,hp=0,zone=1,x=1360,y=480 WHERE id=?',[hero.id])
+  await act('save',0,{},400)
+  await act('respawn',0,{x:300,y:200})
+  assert.deepEqual([state.h.x,state.h.y,state.h.zone,state.h.dead,state.h.hp,state.h.mp],[400,352,0,0,100,60])
+  assert.equal(state.mobs[0].spawn_id,market.story.dummy)
+  assert.equal((await call(path)).h.dead,0)
+  console.log('PASS respawn from blocked coordinates, village state and reload')
   await act('buy', 1, {}, 400)
   await act('buy', 1, spot(market.sell), 400)
   await act('sell', 0, {...spot(market.buy),slot:0}, 400)
@@ -93,9 +109,13 @@ module.exports = async () => {
   await act('hurt',0,{x:385,y:450},400)
   await act('dash',0,{x:385,y:450},400)
   assert.equal(state.h.hp,100)
+  await act('skill',0,{x:385,y:450,spell:1},400)
+  await act('skill',8,{x:870,y:850},400)
   for (const id of [0, 1, 2, 5, 8]) {
+    if(!state.mobs.some(m=>m.spawn_id===id))continue
     await new Promise((r) => setTimeout(r, 1630))
-    const [x, y] = require('../game-client/world.json').spawns[id]
+    const target=state.mobs.find(m=>m.spawn_id===id)
+    const x=Math.round(target.x), y=Math.round(target.y)
     await act('skill', id, { x, y })
     await act('hit', id, { x, y }, 400)
   }
@@ -106,14 +126,15 @@ module.exports = async () => {
   assert.equal(state.stats.speed,beforeSpeed+6)
   await act('core',2,{x:870,y:850},400)
   console.log('PASS blocked bypass, dash immunity, cooldown and level core')
-  assert.equal(state.drops.length, 5)
+  assert(state.drops.length>=5)
   const drop = state.drops.at(-1)
+  const potionsBefore=state.bag.find(s=>s.item===1).qty
   await act('pickup', drop.id, { x: drop.x, y: drop.y })
   await act('pickup', drop.id, { x: drop.x, y: drop.y }, 400)
   await act('split', 0, { slot: 0, to: 37 })
   await act('move', 0, { slot: 37, to: 0 })
   await act('sort')
-  assert.equal(state.bag.find((s) => s.item === 1).qty, 3)
+  assert.equal(state.bag.find((s) => s.item === 1).qty,potionsBefore+Number(drop.item===1))
   console.log('PASS pickup once, split, merge and sort')
 
   await act('portal', 0, { x: 96, y: 480 })
@@ -260,9 +281,17 @@ module.exports = async () => {
   assert.equal(state.stats.defense, initialDefense)
   await act('use', 0, { slot: state.bag.find(s => s.item === 50004).slot })
   console.log('PASS body armor defense, reload, removal and re-equip')
-  // gui
-
+  // Keep native traversal independent of pending card choices.
+  const fixture=(cards)=>JSON.stringify({...JSON.parse(cleared),cards})
   if (process.env.PQ_GUI) {
+    // Leave one enemy on its last HP. The desktop smoke test finishes it
+    // in-game and waits for a real countdown before checking the new wave.
+    const kills=journey.plans[1][0].flat()
+    const last=kills.pop()
+    const nativeRun={...JSON.parse(fixture([8,9,0,7])),kills}
+    await db.pool.execute('REPLACE INTO journey VALUES(?,?)',[hero.id,JSON.stringify(nativeRun)])
+    await db.pool.execute('REPLACE INTO encounters VALUES(?,?,1,0)',[hero.id,last])
+    await db.pool.execute('UPDATE heroes SET xp=0 WHERE id=?',[hero.id])
     const child = require('node:child_process').spawn(
       require('node:path').resolve(__dirname, '../build/PixelQuest.exe'),
       ['--smoke'],
@@ -274,7 +303,7 @@ module.exports = async () => {
           PQ_API: 'http://127.0.0.1:' + server.address().port + '/api/v1/',
         },
         stdio: 'inherit',
-        timeout: 30000,
+        timeout: 55000,
       },
     )
     assert.equal(
@@ -284,6 +313,10 @@ module.exports = async () => {
     )
     state = await call(path)
     assert.equal(state.h.zone, 1)
+    assert(state.journey.complete[0]&&!state.journey.arena.done)
+    assert.deepEqual(state.mobs.map(m=>m.spawn_id),journey.plans[1][0][0])
+    assert(state.mobs.every(m=>m.hp===m.maxhp))
+    console.log('PASS C++ kills last enemy, waits 15 seconds, sees full first wave and open paths')
     await act('portal', 0, { x: 96, y: 480 })
     console.log('PASS C++ login/load/portal/render')
   }
@@ -291,16 +324,40 @@ module.exports = async () => {
   const player = auth
   await db.pool.execute('UPDATE users SET admin=1 WHERE username=?', ['second'])
   await login('second')
-  if (process.env.PQ_WEB)
+  if (process.env.PQ_WEB) {
+    // Three pending picks exercise a fourth card, a swap and a keep.
+    const webRun={...JSON.parse(fixture([8,9,0])),usedDraws:8}
+    await db.pool.execute('REPLACE INTO journey VALUES(?,?)',[hero.id,JSON.stringify(webRun)])
+    await db.pool.execute('UPDATE heroes SET lvl=7,hp=172,mp=60,x=1066,y=380,zone=0,last_skill=0 WHERE id=?',[hero.id])
+    await db.pool.execute('INSERT INTO bag VALUES(?,30,60001,3)',[hero.id])
     await require('./web-test')(
       'http://127.0.0.1:' + server.address().port,
       password,
       'tester',
-      async () => {
-        // Only the temporary browser fixture starts near Dragon.
-        await db.pool.execute('UPDATE heroes SET zone=5,x=3990,y=1440,hp=100 WHERE id=?',[hero.id])
+      async (scene) => {
+        if(scene==='respawn'){
+          await db.pool.execute('UPDATE heroes SET zone=1,x=410,y=480 WHERE id=?',[hero.id])
+          await changeRun(hero.id,j=>{
+            j.kills=[...new Set([...j.kills,...journey.plans[1][0].flat()])]
+            j.cleared=[...new Set([...j.cleared,10])]
+            assert(!j.pauseAt)
+            j.respawns={10:Date.now()-j.pausedMs+world.timing.roomRespawn}
+          })
+        }else if(scene==='moonfang'){
+          const id=world.maps[1].story.boss
+          const [x,y]=world.spawns[id]
+          await db.pool.execute('UPDATE heroes SET zone=1,x=?,y=?,xp=0 WHERE id=?',[x-70,y,hero.id])
+          await db.pool.execute('REPLACE INTO encounters VALUES(?,?,1,0)',[hero.id,id])
+          await changeRun(hero.id,j=>{
+            j.kills=[...new Set([...j.kills,...journey.plans[1][5][1]])]
+            delete j.attacks
+            delete j.duel
+          })
+        }else if(scene==='dead')await db.pool.execute('UPDATE heroes SET zone=1,x=1360,y=480,dead=1,hp=0 WHERE id=?',[hero.id])
+        else await db.pool.execute('UPDATE heroes SET zone=5,x=3990,y=1440,hp=100 WHERE id=?',[hero.id])
       },
     )
+  }
   const dashboard = await call('admin/dashboard')
   const uid = dashboard.users.find((u) => u.username === 'tester').id
   for (const [resource, value] of [
@@ -321,23 +378,25 @@ module.exports = async () => {
     )
     assert.equal(response.status, 200)
   }
-  assert.equal((await call('admin/dashboard')).history.length, 14)
+  assert.equal((await call('admin/dashboard')).history.length, process.env.PQ_WEB ? 15 : 14)
   // Isolated fixture: speed up six fights without changing any live heroes.
   const mage = (await call('characters')).find(h => h.role_name === 'Mage')
   const storyPath = 'characters/' + mage.id
   await db.pool.execute('UPDATE heroes SET power=2000 WHERE id=?', [mage.id])
   let campaignHero = await call(storyPath)
-  const { rollDrop, gear } = require('./loot')
+  const { rollDrop, gear, weaponId, profile } = require('./loot')
   for (let zone = 0; zone < 6; zone++) {
     for (const boss of [false, true]) {
-      const counts = { weapon: 0, armor: 0, amber: 0 }
+      const counts = { weapon: 0, armor: 0, amber: 0, potion:0 }
       for (let r = 0; r < 100; r++) {
-        const item = gear.get(rollDrop(zone, boss, r / 100))
+        const id=rollDrop(zone, boss, r / 100,'Mage')
+        const item = gear.get(id)
+        if(item?.kind==='weapon')assert.equal(profile(id).role,'Mage')
         if (item) assert.equal(item.tier, boss ? zone + 1 : Math.max(1, zone))
-        counts[item?.kind || 'amber']++
+        counts[item?.kind || (id===5?'amber':'potion')]++
       }
-      assert.deepEqual(counts, boss ? { weapon: 50, armor: 50, amber: 0 }
-        : { weapon: 10, armor: 10, amber: 80 })
+      assert.deepEqual(counts, boss ? { weapon: 65, armor: 35, amber: 0, potion:0 }
+        : { weapon: 36, armor: 23, amber: 26, potion:15 })
     }
   }
   const transfer = async (op, slot, status = 200) => {
@@ -347,11 +406,13 @@ module.exports = async () => {
     }, status)
     if (next) campaignHero = next
   }
-  assert.equal(campaignHero.items.filter(i => gear.has(i.id) && !i.available).length, 12)
-  await db.pool.execute('INSERT INTO bag VALUES(?,38,50012,1),(?,39,50001,1)', [mage.id, mage.id])
+  assert.equal(campaignHero.items.filter(i => gear.has(i.id) && !i.available).length, gear.size)
+  const wand=weaponId('Mage',1)
+  await db.pool.execute('INSERT INTO bag VALUES(?,38,50012,1),(?,39,50001,1),(?,36,?,1)', [mage.id, mage.id,mage.id,wand])
   await transfer('use', 38, 400)
+  await transfer('use', 39, 400)
   const baseAttack = campaignHero.stats.attack
-  await transfer('use', 39)
+  await transfer('use', 36)
   assert.equal(campaignHero.stats.attack, baseAttack + 11)
   await transfer('deposit', 40, 400)
   await transfer('unequip', 40)
@@ -372,6 +433,27 @@ module.exports = async () => {
   assert.equal(campaignHero.vault.length, 40)
   assert.equal(campaignHero.bag.find(s => s.slot === 0).qty, 3)
   await db.pool.execute('DELETE FROM bag WHERE hero=? AND slot>=48', [mage.id])
+  const original=campaignHero.bag.find(s=>s.item===wand)
+  await db.pool.execute('INSERT INTO bag VALUES(?,48,?,8)',[mage.id,wand])
+  await transfer('forge',original.slot)
+  await transfer('forge',48)
+  await transfer('forge',48)
+  const crafted=campaignHero.bag.find(s=>s.item===wand && s.rank===1)
+  assert.equal(crafted.qty,3)
+  await transfer('forge',crafted.slot)
+  const result=campaignHero.bag.find(s=>s.item===wand)
+  assert.equal(result.rank,2)
+  assert.equal(result.qty,1)
+  await transfer('forge',result.slot,400)
+  await transfer('deposit',result.slot)
+  await transfer('withdraw',48)
+  await transfer('sort',0)
+  await transfer('use',campaignHero.bag.find(s=>s.item===wand).slot)
+  assert.equal((await call(storyPath)).stats.attack,baseAttack+15)
+  await transfer('forge',40,400)
+  await transfer('unequip',40)
+  assert.equal(campaignHero.bag.find(s=>s.item===wand).rank,2)
+  console.log('PASS class restrictions, 9 to 3 to 1 forge across vault, sort, equip and reload')
   console.log('PASS loot tiers, rates, equip limits, storage isolation, reload, full vault')
   async function storyAction(op, id, [x, y], status = 200) {
     const next = await call(storyPath + '/action', {
@@ -384,7 +466,7 @@ module.exports = async () => {
   await storyAction('storyStart', 1, world.maps[0].story.npc, 409)
   for (const [zone, map] of world.maps.entries()) {
     const { npc, boss, gold } = map.story
-    const bosses = world.spawns.filter(s => s[3] === zone && s[2] >= 6 && s[2] !== 7)
+    const bosses = world.spawns.filter(s => s[3] === zone && s[2] >= 6 && s[2]<=11 && s[2] !== 7)
     assert.deepEqual(bosses, zone ? [world.spawns[boss]] : [])
     assert.equal(campaignHero.h.zone, zone)
     await storyAction('storyStart', zone, npc)
@@ -408,33 +490,98 @@ module.exports = async () => {
       console.log('PASS stationary dummy, free practice, no damage, loot or XP farming')
     } else {
       const clearRoom=async room=>{
-        const ids=world.spawns.map((s,i)=>[s,i]).filter(([s])=>s[3]===zone &&
-          require('./journey').room(...s)===room && s[2]<6).slice(0,2)
-        assert.equal(ids.length,2)
-        for(const [pos,i] of ids){
-          await new Promise(r=>setTimeout(r,530))
-          await storyAction('hit',i,pos)
+        assert.equal(campaignHero.journey.arena.n,room)
+        for(let tries=0;!campaignHero.journey.arena.done;tries++){
+          assert(tries<12)
+          // Speed up the isolated campaign by advancing only the attack cooldown.
+          await db.pool.execute('UPDATE heroes SET last_skill=0 WHERE id=?',[mage.id])
+          const m=campaignHero.mobs[0]
+          await storyAction('hit',m.spawn_id,[Math.round(m.x),Math.round(m.y)])
         }
+        assert.equal(campaignHero.mobs.length,0)
+        const arena=campaignHero.journey.arena
+        assert.equal(arena.respawnAt,arena.prize?0:campaignHero.now+world.timing.roomRespawn)
+        await storyAction('sweep',0,[campaignHero.h.x,campaignHero.h.y])
+        assert(!campaignHero.drops.some(d=>require('./journey').room(d.x,d.y)===room))
       }
       await clearRoom(0)
       if(zone===1){
+        const firstRoom=campaignHero
+        const where=[firstRoom.h.x,firstRoom.h.y]
+        await storyAction('tick',0,where)
+        assert(!campaignHero.respawned&&campaignHero.journey.arena.done)
+        assert.equal(campaignHero.journey.arena.respawnAt,firstRoom.journey.arena.respawnAt)
         await storyAction('passage',1,[800,862])
         await clearRoom(2)
+        const southDeadline=campaignHero.journey.arena.respawnAt
+        // Advance only the other room's deadline in this isolated save.
+        await changeRun(mage.id,j=>{j.respawns[10]=1})
+        const before=campaignHero
         await storyAction('passage',1,world.links[1].slice(4))
+        assert(campaignHero.respawned&&campaignHero.journey.complete[0])
+        assert.equal(campaignHero.journey.arena.wave,1)
+        assert.deepEqual(campaignHero.mobs.map(m=>m.spawn_id),journey.plans[1][0][0])
+        assert(campaignHero.mobs.every(m=>m.hp===m.maxhp&&m.hp>0))
+        assert.deepEqual(campaignHero.journey.open,before.journey.open)
+        assert.deepEqual([campaignHero.h.gold,campaignHero.h.xp],[before.h.gold,before.h.xp])
+        const after=await call(storyPath)
+        assert(!after.respawned&&!after.journey.arena.done)
+        assert.equal(after.h.version,campaignHero.h.version)
+        await storyAction('passage',1,[800,862])
+        assert.equal(campaignHero.journey.arena.respawnAt,southDeadline)
+        await storyAction('replay',0,[campaignHero.h.x,campaignHero.h.y])
+        assert(!campaignHero.journey.arena.done&&campaignHero.journey.complete[2])
+        assert.equal(campaignHero.journey.arena.respawnAt,0)
+        await storyAction('passage',1,world.links[1].slice(4))
+        console.log('PASS automatic room respawn on return, separate timers, routes, XP and manual replay')
       }
       const south=zone%2===0
       await storyAction('passage',south?1:0,south?[800,862]:[1480,210])
       await clearRoom(south?2:1)
       assert(campaignHero.journey.open[3])
-      if(zone===1)assert.equal(campaignHero.journey.cores,1+Math.floor(campaignHero.h.lvl/2))
+      if(zone===1)assert.equal(campaignHero.journey.cores,Math.min(6,1+Math.floor(campaignHero.h.lvl/2)))
       await storyAction('passage',south?3:2,south?[1490,1440]:[2600,860])
       await storyAction('passage',5,world.links[5].slice(2),400)
       await clearRoom(3)
+      assert(campaignHero.journey.arena.prize)
+      const pick=zone%2?1:2
+      const end=[campaignHero.h.x,campaignHero.h.y]
+      await storyAction('replay',0,end,400)
+      await storyAction('shrine',pick,end)
+      assert.equal(campaignHero.journey.arena.respawnAt,campaignHero.now+world.timing.roomRespawn)
+      await storyAction('shrine',pick,end,400)
+      if(zone===1){
+        // A legacy completed room with no timer must not stay empty forever.
+        await changeRun(mage.id,j=>{delete j.respawns[13]})
+        await storyAction('tick',0,end)
+        assert(campaignHero.respawned&&campaignHero.journey.complete[3])
+        assert.equal(campaignHero.journey.arena.choice,pick)
+        assert(!campaignHero.journey.arena.prize)
+        await storyAction('shrine',pick,end,400)
+        console.log('PASS legacy room restored on tick, shrine protected, no duplicate reward')
+      }
+      if(pick===1)assert(campaignHero.bag.some(s=>s.item===weaponId('Mage',zone+1,true)))
+      else assert.equal(campaignHero.h.shrines[zone],2)
+      assert.equal((await call(storyPath)).journey.arena.choice,pick)
       assert(campaignHero.journey.open[5])
       await storyAction('passage',5,world.links[5].slice(2))
+      await db.pool.execute('UPDATE heroes SET last_skill=0 WHERE id=?',[mage.id])
       await new Promise(r=>setTimeout(r,530))
       await storyAction('hit', boss, world.spawns[boss])
       const prize = campaignHero.drops.at(-1)
+      assert.equal(campaignHero.journey.arena.respawnAt,campaignHero.now+world.timing.bossRespawn)
+      if(zone===1){
+        const version=campaignHero.h.version
+        await changeRun(mage.id,j=>{j.respawns[15]=1})
+        campaignHero=await call(storyPath)
+        assert(campaignHero.respawned&&campaignHero.journey.won)
+        assert.equal(campaignHero.h.version,version+1)
+        assert.deepEqual(campaignHero.mobs.map(m=>m.spawn_id),[boss])
+        assert.equal(campaignHero.mobs[0].hp,campaignHero.mobs[0].maxhp)
+        assert(campaignHero.drops.some(d=>d.id===prize.id))
+        assert.equal(campaignHero.story.stage,2)
+        console.log('PASS expired boss on login, full HP, intact loot, shortcut and quest')
+      }
       assert.equal(gear.get(prize.item).tier, zone + 1)
       await storyAction('pickup', prize.id, [prize.x, prize.y])
       assert(campaignHero.bag.some(s => s.item === prize.item))

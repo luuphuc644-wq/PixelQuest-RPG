@@ -4,9 +4,12 @@ const { stats } = require('./combat')
 const { classes } = require('../game-client/world.json')
 
 for (let id=1;id<=100;id++) {
+  const role_name=classes[id%4][0]
   const j = {wins:[1,2,3,4,5],cards:[]}
   for (let turn=0;turn<4;turn++) {
-    const {draws,offer} = cards.draft({id,lvl:10},j)
+    const {draws,offer} = cards.draft({id,lvl:10,role_name},j)
+    for(const c of offer)if(c>=8)assert.equal(Math.floor((c-8)/2),id%4)
+    if(turn===0)assert(offer.some(c=>c>=8))
     assert.equal(draws,4-turn)
     assert.equal(new Set([...offer,...j.cards]).size,3+turn)
     j.cards.push(offer[id%3])
@@ -26,6 +29,26 @@ for (const [role_name] of classes) {
   h.hp=Math.ceil(require('./loadout').maxHp(h)*.4)
   assert.equal(stats(h,[],[]).defense,before.defense)
 }
+// Continue drafting above level five while keeping exactly four active effects.
+const veteran={id:37,role_name:'Warrior',lvl:9}
+const run={wins:[1,2],cards:[0,1,4,11]}
+assert.equal(cards.draft(veteran,run).draws,0,'No retroactive queue on old saves')
+run.usedDraws=cards.spent(veteran,run)
+veteran.lvl++
+const offer=cards.draft(veteran,run)
+assert.equal(offer.draws,1)
+assert.equal(offer.offer[0],10)
+assert.throws(()=>cards.choose(veteran,run,10,-1,false,assert))
+assert.throws(()=>cards.choose(veteran,run,9,0,false,assert))
+assert.equal(run.usedDraws,10)
+cards.choose(veteran,run,10,2,false,assert)
+assert.deepEqual(run.cards,[0,1,10,11])
+assert.throws(()=>cards.choose(veteran,run,10,1,false,assert))
+run.wins.push(3)
+cards.choose(veteran,run,null,null,true,assert)
+assert.equal(cards.draft(veteran,run).draws,0)
+assert.deepEqual(run.cards,[0,1,10,11])
+assert.throws(()=>cards.choose(veteran,run,null,null,true,assert))
 const j={dash:5000,cards:[cards.WIND,cards.FINISH]}
 const mob={hp:30,maxhp:100}
 assert.equal(cards.damageFactor(j,mob,true,6999),1.18)
@@ -40,4 +63,4 @@ cards.recover(h,true,true)
 assert.deepEqual([h.hp,h.mp],[99,57])
 cards.recover(h,true,true)
 assert.deepEqual([h.hp,h.mp],[100,60])
-console.log('PASS 8 passive effects, four roles, thresholds, 100 full drafts')
+console.log('PASS class-specific passive cards, four roles, thresholds, 100 full drafts')

@@ -16,30 +16,39 @@ Hai tệp MySQL dùng chung tài khoản và nhân vật. MariaDB có kho dữ l
 
 1. **Đăng ký** → tên 3–20 ký tự Latin không dấu, số hoặc dấu gạch dưới, email và mật khẩu ASCII 8–64 ký tự. Tab đổi ô. Không tái sử dụng mật khẩu thật cho bản demo.
 2. **Đăng nhập → Tạo nhân vật**. Đặt tên, bấm chọn Cung thủ, Chiến binh, Pháp sư hoặc Sát thủ. Tối đa ba nhân vật mỗi tài khoản. Bấm vào nhân vật để chơi.
-3. Gặp Trưởng làng đội mũ đỏ giữa làng. E → Nhiệm vụ → Nhận. Đi sang phải đến cầu gỗ có biển Rừng Xanh, nhấn E. Giữ J khi gần quái, nhấn F cạnh hổ phách sau khi giết quái. Hạ 5 Slime, trở về cổng bên trái, gặp Trưởng làng và Nhận thưởng.
+3. Đọc lời mở đầu rồi gặp **Mira** ở phía nam làng. Nhấn E để nhận nhiệm vụ, tới sân tập bên phải và dùng J hoặc K đánh bù nhìn. Quay lại gặp Mira để trả nhiệm vụ. Trưởng làng giao nhiệm vụ phụ. Đến cửa Rừng Xanh ở mép phải làng rồi nhấn E để bắt đầu ải đầu tiên.
 4. Gặp **An** bên trái Trưởng làng để mua đồ. Gặp **Bình** bên phải Mira để bán đồ trong túi với nửa giá gốc, làm tròn xuống. Đến gần quầy rồi nhấn E. Vào I, chọn món rồi nhấn nút dùng hoặc mặc đồ. Chọn **Chuyển** để di chuyển hoặc gộp ô. Giữ Shift khi chọn đích trống để tách một món. Chọn **Sắp xếp** để xếp lại túi. Phím T mở cây kỹ năng. Đi theo các lối nối trên bản đồ để tới Đền Rồng.
 5. **Esc → Lưu và thoát** trước khi đóng. Trên web, thoát về đăng nhập rồi Ctrl+C tại cửa sổ máy chủ. Khi mất kết nối chọn Kết nối lại. Các bước di chuyển chưa được máy chủ xác nhận có thể mất.
 
 | Điều khiển | Tác dụng |
 |---|---|
 | WASD, Shift, Space | Đi, chạy, lướt |
-| J / 1, K / 2 | Đánh thường, dùng kỹ năng |
+| J / 1 | Đánh thường, giữ phím để đánh liên tục |
+| K / 2, U, O | Ba chiêu chủ động. Cũng có thể nhấn biểu tượng ở thanh dưới |
+| P | Xem bộ chiêu, cấp mở khóa, lượng năng lượng cần dùng và thời gian hồi |
+| G | Mở lò rèn để ghép ba vũ khí |
+| Y | Gọi quái hoặc trùm trở lại ngay khi phòng đang đếm ngược |
+| Enter | Hồi sinh tại làng khi gục ngã, giữ đồ và tiến trình |
 | 3, 4 | Hồi HP, MP |
-| E, F | Nói chuyện hoặc qua lối nối, nhặt đồ |
-| V | Chọn thẻ kỹ năng hoặc xem các thẻ đã gắn |
+| E, F | E tương tác hoặc qua cửa. F nhặt món gần nhất, thu cả phòng khi đã dọn xong |
+| V | Xem bộ thẻ. Khi lên cấp, bảng chọn tự hiện |
 | L, R | Gắn lõi, trở về đầu vùng khi bị kẹt |
 | I, B, Q, C, T, M | Túi, kho riêng, nhiệm vụ, nhân vật, kỹ năng, bản đồ |
 | Esc, F11 | Menu và âm thanh, toàn màn hình desktop |
 
 ## Đường đến trùm
 
-**Làng Tân Thủ** vừa một màn hình 1.280 × 720. Cổng vào rừng ở rìa phải. Năm vùng chiến đấu có diện tích 4.800 × 1.920 mỗi vùng, chia thành sáu khu theo hai hàng và ba cột. Lối đi nằm ở mép khu. Nhấn M để xem sơ đồ, vị trí, cấp gợi ý và các cửa đã mở. Hạ hai quái ở hai điểm sinh khác nhau trong khu rồi đến cửa và nhấn E. Đánh lại cùng một quái chỉ tính một lần cho việc mở cửa.
+**Làng Tân Thủ** vừa một màn hình 1.280 × 720. Cổng vào rừng ở rìa phải. Năm vùng chiến đấu có diện tích 4.800 × 1.920 mỗi vùng, chia thành sáu khu theo hai hàng và ba cột. Lối đi nằm ở mép khu. Nhấn M để xem sơ đồ, vị trí, cấp gợi ý và các cửa đã mở. Hạ hết các đợt quái để mở lối tiếp theo. Đầu Rừng Xanh có ba đợt. Các phòng thường khác có hai đợt. Hạ hết đợt cuối giúp hồi 18% máu tối đa và 15 năng lượng. Bảng tên phòng sẽ đếm ngược **15 giây** trước khi quái xuất hiện lại từ đợt đầu. Trùm hồi sinh sau **30 giây**. Nhấn **Y** để đánh lại sớm, hoặc **F** để thu hết đồ khi phòng còn trống. Quái hồi sinh không khóa các lối đã mở và không xóa đồ rơi.
+
+Thời gian chờ vẫn được tính khi bạn đi sang phòng khác hoặc thoát game. Khi quay lại sau thời hạn, bạn sẽ thấy đợt quái mới. Đồng hồ tạm dừng trong lúc chọn thẻ kỹ năng. Ở ải di tích có quà, đồng hồ chỉ chạy sau khi nhận quà.
 
 Từ ô trên bên trái, bạn có thể đi phải rồi đi phải tiếp, hoặc rẽ xuống để vào ô giữa hàng dưới. Bạn cũng có thể xuống ngay từ đầu rồi rẽ phải. Cả ba đường đều dẫn tới phòng trùm ở góc dưới bên phải. Cấp gợi ý là thông tin để cân nhắc, bạn có thể đi sớm nếu đã mở đường.
 
+Trước phòng trùm, bạn vào một trong hai **ải di tích**. Lần đầu dọn xong một ải di tích trong vùng, chọn một vũ khí EX đúng lớp hoặc một lõi di tích gắn vĩnh viễn. Phần thưởng này chỉ nhận một lần trong vùng. Nếu đóng bảng, nhấn E để mở lại. Lõi di tích không có trong lượt chọn thẻ khi lên cấp.
+
 Sau khi hạ trùm, nhấn F nhặt đồ trước khi nhấn R về đầu vùng. Trả nhiệm vụ cho người hướng dẫn. Lúc này đường tắt ở góc đông bắc khu đầu đã mở và dẫn về phòng trùm. Cửa sang vùng kế tiếp nằm ở mép đông phòng trùm. Tiến độ được lưu riêng cho từng nhân vật.
 
-| Vùng | Cấp khi vào / khi gặp trùm | Đòn riêng | Bẫy |
+| Vùng | Cấp khi vào / khi gặp trùm | Ví dụ đòn riêng | Bẫy |
 |---|---|---|---|
 | Rừng Xanh | 1 / 4 | Nanh trăng | Không có |
 | Hang Cổ | 3 / 6 | Mưa tinh thể | Gai tinh thể |
@@ -47,7 +56,7 @@ Sau khi hạ trùm, nhấn F nhặt đồ trước khi nhấn R về đầu vùn
 | Lâu Đài Bóng Tối | 7 / 10 | Ấn bóng tối | Ấn lửa tím |
 | Đền Rồng | 9 / 12 | Hơi thở rồng | Dung nham |
 
-Bẫy đổi từ màu xám sang vàng trước khi kích hoạt. Ra khỏi phạm vi vòng tròn hoặc lướt đúng lúc. Trùm báo trước đòn đánh bằng vùng đỏ, xen kẽ sóng chấn động và chuyển sang cuồng nộ khi còn một nửa máu. Sau khi trùm tung đòn, nếu bạn còn trong tầm và không bị tường chắn, một trong bốn phím **Z, X, H, N** sẽ hiện ra trong 1,55 giây. Bấm đúng gây sát thương bằng 16% máu tối đa của trùm hoặc kết liễu nếu trùm còn 20% máu trở xuống. Bấm sai mất lượt đó.
+Bẫy đổi từ màu xám sang vàng trước khi kích hoạt. Ra khỏi phạm vi vòng tròn hoặc lướt đúng lúc. Mỗi trùm có năm kiểu đánh. Vùng đỏ báo trước nơi chịu sát thương. Đứng trong khoảng trống ở giữa vành khăn hoặc tránh các vệt tia. Khi còn 55% máu trùm gọi viện binh, khi còn một nửa máu trùm vào trạng thái cuồng nộ. Sau khi trùm tung đòn, nếu bạn còn trong tầm và không bị tường chắn, một trong bốn phím **Z, X, H, N** sẽ hiện ra trong 1,55 giây. Bấm đúng gây sát thương bằng 16% máu tối đa của trùm hoặc kết liễu nếu trùm còn 20% máu trở xuống. Bấm sai mất lượt đó.
 
 ### Lớp nhân vật và vũ khí
 
@@ -58,7 +67,16 @@ Bẫy đổi từ màu xám sang vàng trước khi kích hoạt. Ra khỏi ph�
 | Pháp sư | 100 | Đánh thường trúng quái hồi 3 năng lượng |
 | Sát thủ | 108 | Đòn đầu trong 1,7 giây sau lướt tăng 25% sát thương |
 
-Mỗi cấp tăng 12 máu tối đa. Tổng thưởng sát thương từ nội tại và thẻ theo điều kiện tối đa 50% trước chí mạng. Phím C hiển thị thông tin lớp, vũ khí, tầm và nhịp đánh. Đổi vũ khí chỉ đổi đòn thường. Phím K luôn dùng kỹ năng theo lớp.
+Mỗi cấp tăng 12 máu tối đa. Tổng thưởng sát thương từ nội tại và thẻ theo điều kiện tối đa 50% trước chí mạng. Phím C hiển thị thông tin lớp, vũ khí, tầm và nhịp đánh. Đổi vũ khí thay đổi đòn thường. Ba chiêu chủ động mở tự động theo cấp. Rê chuột trên biểu tượng trong khoảng 0,4 giây hoặc nhấn P để xem mô tả.
+
+| Lớp | K từ cấp 1 | U | O |
+|---|---|---|---|
+| Cung thủ | Bắn xuyên | Mưa lá thép, cấp 3 | Ưng nhật thực, cấp 7 |
+| Chiến binh | Địa chấn | Lốc thép, cấp 3 | Phán quyết, cấp 6 |
+| Pháp sư | Lửa sao | Lồng băng, cấp 4 | Tinh vân, cấp 8 |
+| Sát thủ | Ảnh trảm | Bước màn đêm, cấp 2 | Vũ khúc nguyệt, cấp 7 |
+
+Mỗi lớp chỉ dùng nhóm vũ khí của mình. Cung có kiểu bắn nhanh, bắn xuyên và băng. Kiếm có kiểu chém lan, trọng kiếm và kiếm lửa. Trượng dùng lửa, sét nối mục tiêu hoặc băng. Song đao có kiểu liên kích, độc hoặc tăng sát thương lên địch ít máu. Giáp từng cấp có thể kháng độc, băng, bóng tối, lửa hoặc thay đổi tốc độ. Bảng dưới ghi thông số khi chưa cầm vũ khí.
 
 | Vũ khí | Tầm đánh | Khoảng nghỉ giữa đòn thường |
 |---|---:|---:|
@@ -71,7 +89,7 @@ Nhấn I. Bên trái là 40 ô túi, bên phải là nhân vật và 8 ô trang 
 
 Mỗi hai cấp nhân vật, mỗi lần đầu hạ một trùm và lần đầu dọn cả hai nhánh trong cùng một vùng đều cho một lõi, tối đa sáu lõi. Nhấn L để gắn vĩnh viễn. Mỗi loại nhận tối đa ba điểm, mỗi điểm cộng 2 công, 1 thủ hoặc 6 tốc độ.
 
-**Thẻ kỹ năng (V).** Cấp 2 cho một lượt. Lần đầu hạ trùm ở mỗi vùng cũng cho một lượt, tối đa bốn lượt cho một nhân vật. Mỗi lượt đề xuất ba thẻ khác nhau trong tám thẻ. Dùng phím trái, phải hoặc chuột để chọn, nhấn Enter hoặc nút Gắn vĩnh viễn để xác nhận. Thẻ kích hoạt tự động và không tiêu hao lõi hay điểm kỹ năng. Lựa chọn chưa xác nhận được giữ nguyên khi đăng nhập lại. Rê chuột lên bốn ô dưới bảng để xem lại tác dụng của thẻ.
+**Thẻ kỹ năng (V).** Mỗi lần lên cấp hoặc lần đầu thắng trùm trong vùng, trận đấu tạm dừng để bạn chọn một trong ba thẻ. Bộ 16 thẻ gồm tám thẻ dùng chung và hai thẻ riêng cho mỗi lớp. Bạn chỉ nhận thẻ phù hợp và chưa gắn. Chọn bằng phím trái, phải hoặc chuột rồi xác nhận bằng Enter. Nếu đã gắn bốn thẻ, chọn ô cần thay bằng 1–4 hoặc nhấn H để giữ nguyên bộ thẻ. Hoạt ảnh xác nhận kết thúc trước khi trận đấu tiếp tục. Tải lại sẽ giữ nguyên lựa chọn đang chờ.
 
 **Giao diện.** Nhấp các biểu tượng trên thanh dưới để mở túi, kho, bảng thẻ, lõi, bản đồ và các mục khác. Rê chuột để xem tên mục. Trong túi và kho, C chỉ cấp trang bị, x chỉ số lượng. Chọn món để xem chi tiết.
 
@@ -81,7 +99,9 @@ Kỹ năng K hồi trong 1,6 giây. Đòn thường vẫn dùng được trong l
 
 Mỗi nhân vật có 40 ô túi, 8 ô đang đeo và 40 ô kho MySQL riêng. Nhấn I, chọn một ô túi rồi chọn Gửi kho để gửi cả chồng. Nhấn B, chọn ô kho rồi chọn Lấy cả chồng để rút. Tách chồng trước khi gửi nếu chỉ muốn cất một phần. Đồ đang đeo cần Tháo trước. Kho dùng được ở mọi vùng.
 
-Nhấn F để nhặt món gần nhất. Quái thường rơi 10% vũ khí, 10% giáp hoặc 80% hổ phách. Boss rơi 50% vũ khí hoặc 50% giáp. Mỗi lần hạ tạo một món nếu nhân vật còn dưới 40 vật rơi trên mặt đất ở tất cả các vùng. Thu nhặt bớt trước khi đánh boss.
+Nhấn F để nhặt món gần nhất. Sau khi dọn xong đợt cuối, F thu đồ ở cả phòng. Quái thường rơi 36% vũ khí, 23% giáp, 10% bình máu, 5% bình năng lượng hoặc 26% hổ phách. Trùm rơi 65% vũ khí, 35% giáp. Khi có đủ 40 vật rơi trên mặt đất, món tiếp theo sẽ vào túi nếu còn chỗ, hoặc tự đổi thành nửa giá bán niêm yết.
+
+**Ghép vũ khí bằng G.** Dùng phím trái, phải để chọn mẫu rồi nhấn Enter. Lò rèn lấy ba vũ khí giống nhau, cùng bậc trong túi và kho, giữ nguyên món đang cầm. Mỗi lần ghép tăng 2 công, tối đa +6. Ví dụ, chín cung cùng loại ở bậc gốc cho ba cung +1, ghép tiếp thành một cung +2. Kết quả vào túi trước, khi túi đầy sẽ vào kho.
 
 | Cấp nhân vật tối thiểu | Bộ | Vũ khí (công) | Giáp (thủ) | Nguồn |
 |---|---|---|---|---|
@@ -111,7 +131,7 @@ Nhấn M để xem bản đồ. Chấm xanh bạc hà đánh dấu người giao
 | Lâu Đài Bóng Tối | Alden | Ash Regent | 275 XP, 140 vàng |
 | Đền Rồng | Sol | Dragon | 325 XP, 165 vàng |
 
-Có thể qua cổng để khám phá tự do. Cốt truyện tính lần hạ boss sau khi nhận đúng chương. Nếu đã hạ trước, đợi boss hồi sinh sau 30 giây. Khi Dragon ngã xuống, chọn Tiếp tục rồi về gặp Sol để kết thúc truyện.
+Có thể qua cổng để khám phá tự do. Cốt truyện tính lần hạ boss sau khi nhận đúng chương. Nếu đã hạ trước, quay lại phòng trùm. Khi còn thời gian chờ, bạn có thể nhấn Y để đánh lại ngay. Khi Dragon ngã xuống, chọn Tiếp tục rồi về gặp Sol để kết thúc truyện.
 
 ## Quản trị và Workbench
 
@@ -144,7 +164,7 @@ Sau khi sửa C++, world.json hoặc sunset.png, chạy `cmake --build build` r�
 
 ## Kiểm tra giao diện và thẻ kỹ năng
 
-- Chạy `node backend/world-test.js` để kiểm tra các nhánh và cửa. Chạy `node backend/encounter-test.js` để thử bẫy, phản công và bốn kiểu đánh.
-- Chạy `node backend/cards-test.js` để kiểm tra hiệu ứng thẻ, giới hạn bốn lượt và điều kiện kích hoạt trên dữ liệu giả lập.
+- Chạy `node backend/world-test.js` để kiểm tra các nhánh và cửa. Chạy `node backend/encounter-test.js` để thử bẫy, phản công, 25 đòn trùm và 11 kiểu tấn công của lính. Chạy `node backend/abilities-test.js` để kiểm tra 12 chiêu, phạm vi, vũ khí và hiệu ứng.
+- Chạy `node backend/cards-test.js` để kiểm tra hiệu ứng thẻ, thay thẻ khi đủ bốn ô và điều kiện kích hoạt trên dữ liệu giả lập.
 - Sau khi biên dịch, chạy `build/PixelQuest.exe --gallery` từ thư mục dự án để xuất ảnh từ bộ dựng hình vào `.deps/art-*.png`. Chế độ này chạy ngoại tuyến. Ảnh bốn lớp ghép các thời điểm thi triển và trúng đòn để so sánh hiệu ứng.
 - Bản Windows cần có `sunset.png` cạnh tệp chạy. CMake tự sao chép ảnh khi biên dịch. Bản web nhúng ảnh vào `pixel.wasm`. Sau khi cập nhật máy chủ và bản web, nhấn Ctrl+F5 để tải lại.

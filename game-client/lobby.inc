@@ -55,10 +55,10 @@
    int n=std::clamp((GetMouseY()-201)/96,0,int(heroes.size())-1);
    for(int i=0;i<4;i++)if(world["classes"][i][0]==heroes[n]["role_name"])lead=i;
   }
-  media.draw(lead,Idle,t,415,616,-1,3);
+  media.draw(lead,Idle,t,398,616,-1,2.5f);
   if(screen!="create"){
-   media.draw((lead+1)%4,Idle,t+.7,174,607,1,2);
-   media.draw((lead+2)%4,Idle,t+.33,535,605,-1,2);
+   media.draw((lead+1)%4,Idle,t+.7,149,607,1,1.75f);
+   media.draw((lead+2)%4,Idle,t+.33,574,605,-1,1.75f);
   }else{
    tile(255,635,320,46,0x21182e);
    center(vi(world["classes"][role][0])+"   /   "+vi(world["classes"][role][6]),415,648,19,cream);
@@ -89,7 +89,7 @@
     tile(left,a,318,80,over?gold:0x615979);
     tile(left+2,a+2,314,76,over?0x453453:0x282741);
     int r=0;for(int i=0;i<4;i++)if(world["classes"][i][0]==h["role_name"])r=i;
-    DrawCircle(left+39,a+41,30,col(0x17162c));media.draw(r,Idle,GetTime()+n,left+39,a+63,1);
+    DrawCircle(left+39,a+41,30,col(0x17162c));media.draw(r,Idle,GetTime()+n,left+39,a+68,1,.73f);
     txt(str(h,"name"),left+80,a+13,21,cream);
     txt(vi(str(h,"role_name"))+"    Cấp "+to_string(num(h,"lvl")),left+80,a+44,17,mint);
     glyph(Play,left+292,a+40,over?gold:0xc2a5af);
@@ -101,7 +101,7 @@
    if(!n){
     for(int i=0;i<4;i++){
      int px=left+45+i*96;
-     media.draw(i,Idle,GetTime()+i*.24,px,top+333,i<2?1:-1);
+     media.draw(i,Idle,GetTime()+i*.24,px,top+333,i<2?1:-1,.86f);
      center(vi(world["classes"][i][0]),px,top+350,16,mint);
     }
     center("Bốn lớp nhân vật đang chờ bạn",cx,top+224,19,cream);
@@ -146,7 +146,7 @@
     center("Chọn lớp nhân vật",cx,top+187,18,0xd7cde8);
     for(int i=0;i<4;i++){
      int a=left+96*i;
-     media.draw(i,Idle,GetTime()+i*.2,a+45,top+269,1);
+     media.draw(i,Idle,GetTime()+i*.2,a+45,top+272,1,.72f);
      if(button(vi(world["classes"][i][0]),a,top+281,90,39,role==i))role=i;
     }
     center(vi(world["classes"][role][6]),cx,top+338,22,mint);

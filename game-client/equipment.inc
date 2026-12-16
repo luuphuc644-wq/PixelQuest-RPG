@@ -8,19 +8,20 @@
   string k=str(item,"kind");
   if(k=="weapon"){
    int style=num(item.at("profile"),"type");
-   return style==0?Feather:style==2?Star:Blade;
+   return style==0?BowMark:style==2?StaffMark:style==3?TwinMark:Blade;
   }
   return k=="armor"||k=="offhand"||k=="legs"?Shield:k=="boots"?Boot:
          k=="head"?Person:k=="potion"?Heart:k=="mana"?Bolt:Gem;
  }
  J gearAt(int pos){
   auto row=findRow("bag","slot",pos);
-  return row.empty()?J::object():findRow("items","id",num(row,"item"));
+  return stackedItem(row);
  }
  void bagPanel(){
   auto& stats=state["stats"];
   int lvl=num(state["h"],"lvl");
-  if(button("Kho đồ (B)",788,109,138)){menu="Vault";moveFrom=-1;return;}
+  if(button("Kho (B)",814,109,111)){menu="Vault";moveFrom=-1;return;}
+  if(button("G  Lò rèn",418,109,117)){openForge(slot);return;}
   if(button("Sắp xếp",290,109,120))action("sort");
   const char* tabs[]={"Tất cả","Vũ khí","Giáp","Vật phẩm"};
   for(int i=0;i<4;i++)if(button(tabs[i],284+i*106,166,100,34,category==i)){
@@ -41,6 +42,8 @@
    tile(a+2,b+2,44,36,slot==i?0x754536:over?0x453f64:0x1b1c36);
    if(!empty){
     glyph(emblemFor(item),a+18,b+17,hue);
+    if(s.value("rank",0))txt("+"+to_string(num(s,"rank")),a+30,b+3,13,gold);
+    if(tier&&num(s,"qty")>1)txt("x"+to_string(num(s,"qty")),a+3,b+23,12,cream);
     center(tier?"C"+to_string(tier):"x"+to_string(num(s,"qty")),a+33,b+23,13,cream);
    }
    if(!blocked&&over&&IsMouseButtonPressed(0)){
@@ -51,8 +54,8 @@
   if(!matches)center("Chưa có món nào trong nhóm này",493,306,18,0xb8aecb);
   panel(720,166,277,443);
   center("Đang trang bị",859,182,21,gold);
-  DrawCircleGradient(857,271,72,Fade(col(aura()),.29f),BLANK);
-  media.draw(role,Idle,GetTime(),859,322,1,2);
+  DrawCircleGradient(857,271,72,Fade(col(spellHue(0)),.29f),BLANK);
+  media.draw(role,Idle,GetTime(),859,322,1,1.35f);
   center(vi(str(state["h"],"role_name"))+"   /   Cấp "+to_string(lvl),859,331,18,mint);
   center("Công "+to_string(num(stats,"attack"))+"     Thủ "+to_string(num(stats,"defense")),859,357,17);
   for(int j=0;j<8;j++){
@@ -90,7 +93,7 @@
   int delta=equipped?-num(item,"bonus"):num(item,"bonus")-gearAt(dest).value("bonus",0);
   string title=vi(str(item,"name"));
   if(tier)title+="    /    Cấp "+to_string(tier);
-  center(title,494,446,19,tierColor(tier));
+  center(title,494,433,17,tierColor(tier));
   if(dest>=0){
    bool atk=dest==40||dest>=46;
    int n=num(stats,atk?"attack":dest==44?"speed":"defense");
@@ -100,9 +103,11 @@
     auto& prof=item["profile"];
     details+="    "+weaponLabel(num(prof,"type"))+"    Tầm "+to_string(num(prof,"range"))+"    "+to_string(num(prof,"delay"))+" ms";
    }
-   center(details,494,474,16,delta>=0?mint:0xffb58b);
+   center(details,494,454,16,delta>=0?mint:0xffb58b);
+   center(item.value("trait",""),494,476,15,gold);
   }else center(kind=="material"?"Nguyên liệu":vi(kind)+"   +"+to_string(num(item,"bonus")),494,474,17,mint);
-  if(tier>lvl)center("Cần đạt cấp "+to_string(tier),494,514,19,0xff9684);
+  if(!equipped&&!item.value("compatible",true))center("Chỉ dành cho "+vi(str(item["profile"],"role")),494,514,18,0xff9684);
+  else if(!equipped&&tier>lvl)center("Cần đạt cấp "+to_string(tier),494,514,19,0xff9684);
   else if(dest>=0||kind=="potion"||kind=="mana"){
    string verb=equipped?"Tháo trang bị":kind=="armor"?"Mặc giáp":kind=="weapon"?"Cầm vũ khí":dest>=0?"Trang bị":"Sử dụng";
    if(button(verb,284,504,418,43,true,emblemFor(item)))action(equipped?"unequip":"use",0,slot);

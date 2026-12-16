@@ -7,6 +7,8 @@ struct Mob {
  int hp,maxhp=1;
  double revive;
  float drawX=0,drawY=0;
+ bool slow=false;
+ double hitUntil=0;
  void smooth(float dt){
   const float f=1-expf(-dt*14);
   drawX+=(x-drawX)*f;
@@ -20,6 +22,7 @@ struct Game {
  double tick=0,motionStart=0,hold=0;
  Motion motion=Idle;
  bool queuedRescue=false,running=false,queuedInteract=false;
+ double queuedAttack=0,queuedPickup=0,attackReady=0;
  void animate(Motion m,float duration=0){
   if(m!=motion||duration){motion=m;motionStart=GetTime();hold=motionStart+duration;}
  }
@@ -66,7 +69,10 @@ struct Game {
  }
  void action(string op,int id=0,int pos=-1,int to=0){
   if(busy()||offline)return;
-  request(op,heroPath+"/action",{{"op",op=="leave"||op=="exit"?"save":op},{"id",id},{"slot",pos},{"to",to},{"x",int(round(x))},{"y",int(round(y))},{"version",state["h"]["version"]}});
+  J body={{"op",op=="leave"||op=="exit"?"save":op},{"id",id},{"slot",pos},{"to",to},{"x",int(round(x))},{"y",int(round(y))},{"version",state["h"]["version"]}};
+  if(op=="skill")body["spell"]=spellId;
+  if(op=="tick"||op=="hit"||op=="skill"||op=="counter"||op=="dash")body["compact"]=true;
+  request(op,heroPath+"/action",body);
  }
  J bodyArmor=J::object();
  void sync(bool reset){
@@ -74,33 +80,42 @@ struct Game {
   bodyArmor=body.empty()?J::object():findRow("items","id",num(body,"item"));
   int tint=bodyArmor.empty()?0:tierColor(bodyArmor.value("tier",0));
   auto hand=findRow("bag","slot",40);
-  int held=hand.value("item",-1);
+  auto weapon=stackedItem(hand);
+  int held=weapon.empty()||!weapon.value("compatible",true)?-1:hand.value("item",-1);
   if(tint!=media.armor||held!=media.held){
    media.held=held;
-   media.glow=held>=50001?tierColor((held-49999)/2):held==13?gold:0;
+   media.glow=held>=50001?tierColor(weapon.value("tier",1)):held==13?gold:0;
    EndTextureMode();media.bake(tint);BeginTextureMode(canvas);
   }
   auto& h=state["h"];
   clock=GetTime();tick=clock;
   auto& journey=state["journey"];
   skillReady=clock+num(journey,"castLeft")*.001;
+  for(int i=0;i<3;i++)readyAt[i]=clock+num(state["spells"][i],"left")*.001;
   dashReady=clock+num(journey,"dashLeft")*.001;
+  attackReady=clock+journey.value("attackLeft",0)*.001;
   for(int i=0;i<4;i++)if(world["classes"][i][0]==h["role_name"])role=i;
   if(reset){
    notice=0;queuedCounter=-1;finisher=0;queuedRescue=queuedInteract=false;queuedDash=impactUntil=0;hold=0;arrived=GetTime();
+   queuedSpell=-1;queuedUntil=queuedAttack=queuedPickup=0;revealUntil=0;lockedDraft=false;resumeMenu="";
    x=num(h,"x");y=num(h,"y");mobs.clear();shot=dash=hurt=cool=0;stamina=100;
    for(auto& p:world["spawns"])mobs.push_back({p[0],p[1],0,0});
-   menu="";moveFrom=-1;
+   menu="";moveFrom=-1;target=-1;anim=0;running=false;animate(Idle);
   }
+  std::vector<bool> showing(mobs.size(),false);
   for(auto& v:state["mobs"]){
+   showing[num(v,"spawn_id")]=true;
    auto& m=mobs.at(num(v,"spawn_id"));
    bool resetPose=!m.hp||reset;
+   if(!resetPose&&m.hp>num(v,"hp"))m.hitUntil=GetTime()+.17;
+   m.slow=v.value("slow",false);
    m.hp=num(v,"hp");m.maxhp=num(v,"maxhp");m.x=v["x"];m.y=v["y"];
    if(resetPose){m.drawX=m.x;m.drawY=m.y;}
    m.revive=clock+(v["revive"].get<double>()-state["now"].get<double>())/1000;
   }
+  for(int i=0;i<int(mobs.size());i++)if(!showing[i])mobs[i].hp=0;
   saved=clock;
-  if(num(h,"dead"))menu="Fallen";
+  if(num(h,"dead")||num(h,"hp")<=0){menu="Fallen";shot=dash=0;queuedInteract=queuedRescue=false;}
  }
  void poll(){
 #ifdef __EMSCRIPTEN__
@@ -130,32 +145,34 @@ struct Game {
   else if(task=="list"){heroes=data;go("heroes");}
   else if(task=="logout")go("login");
   else{
-   if(!data.contains("journey")||!data["journey"].contains("draws")||!data["stats"].contains("maxHp")){note("Khởi động lại máy chủ để cập nhật thế giới");go("login");return;}
+   if(!data.contains("spells")||data["spells"].size()!=3||!data.contains("forge")){note("Khởi động lại máy chủ để cập nhật thế giới");go("login");return;}
    bool victory=task!="load"&&num(data["h"],"victory")&& !num(state["h"],"victory");
    int previousArmor=bodyArmor.value("id",0);
    int oldCores=task=="load"?0:cores();
    int oldDraws=task=="load"?0:draws();
    int previousHand=media.held;
-   state=data;screen="game";sync(task=="load"||task=="portal"||task=="respawn"||task=="passage"||task=="rescue");
+   int beforeLevel=task=="load"?0:num(state["h"],"lvl");
+   bool wasClear=task!="load"&&finishedRoom();
+   int prevWave=task!="load"&&zone()?state["journey"]["arena"].value("wave",0):0;
+   if(data.value("compact",false))for(const char* k:{"items","types","regions","quests"})data[k]=std::move(state[k]);
+   state=std::move(data);screen="game";sync(task=="load"||task=="portal"||task=="respawn"||task=="passage"||task=="rescue");
    if(task=="dash"){
     dash=num(world["timing"],"immune")*.001f;
     stamina=std::max(0.f,stamina-25);media.play(1);animate(Dodge,dash);
    }
    if((task=="hit"||task=="skill")&&target>=0&&target<int(mobs.size())){
-    impactX=mobs[target].drawX;impactY=mobs[target].drawY-21;impactUntil=GetTime()+(task=="skill"?.53:.29);
-    burst=task=="skill";dealt=num(state,"damage");
+    confirmImpact(task=="skill",false);
    }
    if(task=="counter"){
     dealt=num(state,"damage");
     if(dealt>0){
-     burst=true;impactX=mobs[target].drawX;impactY=mobs[target].drawY-28;
-     finisher=impactUntil=GetTime()+.53;media.play(4);
+     confirmImpact(true,true);finisher=impactUntil;
     }else note("Sai phím. Đợi cơ hội tiếp theo!");
    }
-   if(!data.value("event","").empty()){
-    hurt=.8f;media.play(3);animate(Hurt,.21f);note(str(data,"event"));
+   if(!state.value("event","").empty()){
+    hurt=.8f;media.play(3);animate(Hurt,.21f);note(str(state,"event"));
    }
-   if(victory){menu="Victory";media.play(4);}
+   if(victory){chapterPanel(1);media.play(4);}
    if((task=="use"||task=="unequip")&&previousArmor!=bodyArmor.value("id",0)){
     note((bodyArmor.empty()?string("Đã tháo giáp"):vi(str(bodyArmor,"name")))+"   Thủ "+to_string(num(state["stats"],"defense")));
     media.play(4);
@@ -171,15 +188,48 @@ struct Game {
    if(num(state,"loot"))note(state.value("lootName","").empty()?"Đã đầy, hãy nhặt bớt vật phẩm":"Rơi ra: "+vi(str(state,"lootName"))+"   +"+to_string(num(state,"loot"))+" vàng");
    if(task=="deposit"||task=="withdraw"){moveFrom=-1;media.play(4);note(task=="deposit"?"Đã gửi vào kho (B)":"Đã chuyển về túi (I)");}
    if(task=="storyStart"){menu="";note(zone()?"Đã nhận nhiệm vụ. Nhấn M để tìm trùm":"Đến sân tập bên phải Mira");}
-   if(task=="storyClaim"){media.play(4);note("Đã nhận thưởng chương!");}
+   if(task=="storyClaim"){
+    media.play(4);note("Đã nhận thưởng chương!");
+    if(zone()==5)chapterPanel(2);
+    else {menu="";banner("Hoàn thành chương "+to_string(zone()+1),vi(str(map()["story"],"end")));}
+   }
    if(task=="claim")note("Đã nhận thưởng!");
    if(task=="buy"||task=="sell")note("Số dư: "+to_string(num(state["h"],"gold"))+" vàng");
    if(task=="heal")note("Đã hồi đầy máu và năng lượng");
    if(task=="save")note("Đã lưu tiến trình");
+    if(task=="forge"){media.play(4);forgedAt=GetTime();forgePage=0;forgeFocus=-1;}
    if(task=="core"){media.play(4);note("Đã gắn lõi");}
+   if(task=="sweep"){media.play(4);note("Đã thu thập "+str(state,"lootName"));}
+   if(task=="shrine"){
+    media.play(4);menu="";
+    banner("Di tích đã thức tỉnh",num(state["journey"]["arena"],"choice")==1?"Vũ khí mới đã vào túi. Mở I để xem.":"Lõi đã gắn vĩnh viễn. Mở L để xem.");
+   }
+   if(task=="load"||task=="rescue"||task=="respawn"||task=="passage"||task=="portal")returnedAt=-20;
+   if(state.value("respawned",false)||task=="replay"){
+    returnedAt=GetTime();
+    banner(chamber()==5?"Trùm đã hồi sinh":"Quái đã hồi sinh","Các lối đi đã mở vẫn dùng được.");
+    media.play(4);
+   }else if(task=="portal"||task=="passage")storyMoment();
+   if(task=="load"&&!zone()&&!num(state["h"],"version"))chapterPanel(0);
+   if(zone()&&(task=="hit"||task=="skill"||task=="counter")&&!wasClear&&finishedRoom()&&!victory){
+    banner(chamber()==5?"Đã hạ trùm":"Đã vượt ải",chamber()==5?"Nhấn F thu đồ. Nhấn R trở về gặp người dẫn chuyện.":"Hồi 18% máu và 15 năng lượng. Nhấn F để thu đồ.");
+    media.play(4);
+   }else if(zone()&&prevWave&&task!="passage"&&!finishedRoom()&&num(state["journey"]["arena"],"wave")>prevWave)
+    banner("Đợt "+to_string(num(state["journey"]["arena"],"wave")),"Tiếp viện đang đến. Hãy giữ khoảng cách!");
+   if(rewardDue()&&(task=="load"||!wasClear)&&!num(state["h"],"dead")){menu="Quà di tích";shrineSide=0;}
+   if(beforeLevel&&num(state["h"],"lvl")>beforeLevel){
+    for(auto& s:state["spells"])if(beforeLevel<num(s,"level")&&num(s,"level")<=num(state["h"],"lvl"))
+     banner("Mở chiêu mới   /   "+str(s,"name"),str(s,"desc"));
+   }
    if(task!="load"&&cores()>oldCores)note("Nhận lõi nâng cấp! Nhấn L để chọn.");
-   if(task=="card"){media.play(4);note("Đã gắn thẻ kỹ năng");}
-   if(task!="load"&&draws()>oldDraws){media.play(4);note("Có thẻ mới! Nhấn V để chọn 1 trong 3 thẻ.");}
+   if(task=="card"||task=="keepCards"){
+    revealedCard=task=="keepCards"?-1:pendingCard;
+    swapSlot=-1;revealUntil=GetTime()+.92;
+    media.play(4);lockedDraft=true;menu="Thẻ kỹ năng";notice=0;
+   }else if(draws()&&(task=="load"||task=="respawn"||draws()>oldDraws)&&!num(state["h"],"dead")){
+    swapSlot=-1;resumeMenu=(menu=="Khúc chuông"||menu=="Quà di tích")?menu:"";menu="Thẻ kỹ năng";lockedDraft=true;
+    queuedDash=queuedUntil=queuedAttack=queuedPickup=0;queuedInteract=false;shot=0;media.play(4);
+   }
    if(task=="rescue")note("Đã về đầu vùng");
   }
  }
@@ -198,9 +248,23 @@ struct Game {
  }
  J& type(int i){return world["types"][world["spawns"][i][2].get<int>()];}
  #include "danger.inc"
+ #include "abilities.inc"
  void update(float dt){
-  if(offline||closing||num(state["h"],"dead"))return;
-  if(!busy()&&GetTime()-saved>30&&shot<=0){action("save");return;}
+  if(offline||closing)return;
+  if(num(state["h"],"dead")||num(state["h"],"hp")<=0){
+   menu="Fallen";
+   if(!busy()&&(key(KEY_ENTER)||key(KEY_KP_ENTER)))action("respawn");
+   return;
+  }
+  if(lockedDraft){
+   if(revealUntil>0&&GetTime()>=revealUntil){
+    revealUntil=0;focusCard=0;openedAt=GetTime();
+    if(!draws()){menu=resumeMenu;resumeMenu="";lockedDraft=false;action("tick");}
+   }
+   return;
+  }
+  if(!busy()&&menu.empty()&&GetTime()-saved>30&&shot<=0){action("save");return;}
+  if((menu=="Quà di tích"||menu=="Khúc chuông")&&!key(KEY_ESCAPE))return;
   if(menu=="Story"&&key(KEY_E)&&!busy()){
    auto& story=state["story"];int stage=num(story,"stage");
    if(num(story,"chapter")==zone()&&stage!=1)action(stage==0?"storyStart":"storyClaim",zone());
@@ -210,9 +274,13 @@ struct Game {
   if(key(KEY_R)&&(menu.empty()||menu=="Pause"))queuedRescue=true;
   if(queuedRescue&&!busy()){queuedRescue=false;action("rescue");return;}
   if(key(KEY_ESCAPE)){moveFrom=-1;menu=menu.empty()?"Pause":"";return;}
+  if(key(KEY_G)){if(menu=="Lò rèn")menu="";else openForge();return;}
+  if(key(KEY_P)){menu=menu=="Chiêu thức"?"":"Chiêu thức";return;}
   for(auto [k,s]:std::vector<std::pair<int,string>>{{KEY_V,"Thẻ kỹ năng"},{KEY_L,"Lõi nâng cấp"},{KEY_I,"Bag"},{KEY_B,"Vault"},{KEY_C,"Hero"},{KEY_T,"Talents"},{KEY_M,"Map"},{KEY_Q,"Quests"}})
    if(key(k)){page=0;menu=menu==s?"":s;}
   if(menu.size()){if(menu!="Bag")moveFrom=-1;queuedCounter=-1;return;}
+  if(rewardDue()&&key(KEY_E)){menu="Quà di tích";return;}
+  if(finishedRoom()&&key(KEY_Y)){action("replay");return;}
 
   if(counterInput())return;
   if(key(KEY_SPACE))queuedDash=GetTime()+.32;
@@ -222,7 +290,10 @@ struct Game {
    if(len){dx=a/len;dy=b/len;if(a)face=a>0?1:-1;}
    queuedDash=0;action("dash");return;
   }
-  if(key(KEY_F)){
+  if(key(KEY_F))queuedPickup=GetTime()+.53;
+  if(queuedPickup>GetTime()&&!busy()){
+   queuedPickup=0;
+   if(finishedRoom()){action("sweep");return;}
    float best=96;int id=-1;
    for(auto& d:state["drops"]){
     float r=hypotf(x-num(d,"x"),y-num(d,"y"));
@@ -270,10 +341,25 @@ struct Game {
   if(key(KEY_THREE)||key(KEY_FOUR)){
    for(auto& s:state["bag"])if(num(s,"item")== (key(KEY_THREE)?1:2)){action("use",0,num(s,"slot"));break;}
   }
-  if(zone()||distance(world["spawns"][num(map()["story"],"dummy")])<420||shot>0){
-   bool enough=!zone()||num(state["h"],"mp")>=num(state["stats"],"cost");
-   bool skill=enough&&(IsKeyDown(KEY_K)||IsKeyDown(KEY_TWO))&&GetTime()>=skillReady;
-   int closest=-1,contact=-1;float range=num(state["stats"],skill?"skillRange":"range");
+  if(zone()||distance(world["spawns"][num(map()["story"],"dummy")])<545||shot>0){
+   if(key(KEY_J)||key(KEY_ONE))queuedAttack=GetTime()+.32;
+   int held=IsKeyDown(KEY_O)?2:IsKeyDown(KEY_U)?1:IsKeyDown(KEY_K)||IsKeyDown(KEY_TWO)?0:-1;
+   for(int i=0;i<3;i++)if(key("KUO"[i])||(!i&&key(KEY_TWO))){queuedSpell=i;queuedUntil=GetTime()+.52;}
+   int want=queuedUntil>GetTime()?queuedSpell:held;
+   bool skill=want>=0;
+   auto& spell=state["spells"][std::max(0,want)];
+   if(skill){
+    bool locked=num(state["h"],"lvl")<num(spell,"level");
+    bool shortMp=zone()&&num(state["h"],"mp")<num(spell,"cost");
+    if(locked||shortMp||GetTime()<readyAt[want]){
+     if(queuedUntil>GetTime()&&(locked||shortMp)){
+      note(locked?"Mở "+str(spell,"name")+" khi đạt cấp "+to_string(num(spell,"level")):"Thiếu năng lượng. Nhấn 4 để uống bình.");
+      queuedUntil=0;
+     }
+     skill=false;
+    }
+   }
+   int closest=-1;float range=skill?num(spell,"range"):num(state["stats"],"range");
    for(int i=0;i<int(mobs.size());i++){
     auto& m=mobs[i];if(!m.hp)continue;
     float d=hypotf(m.x-x,m.y-y);
@@ -285,21 +371,27 @@ struct Game {
     }
     if(!clear)continue;
     if(d<range){closest=i;range=d;}
-    if(zone()&&d<32)contact=i;
    }
    if(shot>0){
     shot-=dt;
     if(shot<=0){if(busy())shot=.001f;else action(magic?"skill":"hit",target);}
    }
-   if(!enough&&(key(KEY_K)||key(KEY_TWO)))note("Thiếu năng lượng. Nhấn 4 để dùng bình.");
    if(dash>0)return;
-   if(!busy()&&closest>=0&&cool<=0&&(skill||IsKeyDown(KEY_J)||IsKeyDown(KEY_ONE))){
-    magic=skill;animate(skill?Cast:Attack,skill?.36f:.26f);media.play(skill?2:0);cool=skill?.65f:num(state["stats"],"delay")*.001f;shot=skill?.23f:.15f;launchX=x;launchY=y;target=closest;face=mobs[target].x>x?1:-1;
+   float basicWindup=std::min(.21f,num(state["stats"],"delay")*.00041f);
+   bool basic=(queuedAttack>GetTime()||IsKeyDown(KEY_J)||IsKeyDown(KEY_ONE))&&GetTime()+basicWindup>=attackReady;
+   if(!busy()&&shot<=0&&closest>=0&&cool<=0&&(skill||basic)){
+    magic=skill;spellId=skill?want:0;
+    queuedAttack=0;
+    if(skill)queuedUntil=0;
+    windup=skill?num(spell,"windup")*.001f:basicWindup;
+    animate(skill?Cast:Attack,windup+.13f);media.play(skill?2:16+role);
+    cool=skill?windup+.28f:num(state["stats"],"delay")*.001f;
+    shot=windup;target=closest;face=mobs[target].x>x?1:-1;
    }
-   if(contact>=0&&hurt<=0&&dash<=0&&!busy()&&shot<=0&&serverTime()-state["h"].value("last_hit",0.0)>=735){action("hurt",contact);hurt=.94f;}
-   if(zone()&&!busy()&&shot<=0&&GetTime()-tick>.24)action("tick");
+   // Cleared rooms need one request at the deadline, even with no input.
+   if(zone()&&!busy()&&(shot<=0||shot>.105f)&&GetTime()-tick>.13&&
+      (!finishedRoom()||respawnLeft()==0))action("tick");
   }
-  
  }
  #include "rooms.inc"
  #include "skill-cards.inc"
@@ -373,10 +465,11 @@ struct Game {
    BeginTextureMode(canvas);cached=location;
   }
   ClearBackground(col(0x111825));
-  float recoil=burst?std::max(0.f,float(impactUntil-GetTime())-.4f)*20:0;
+  float recoil=burst?std::max(0.f,float(impactUntil-GetTime())-hitDuration+.14f)*20:0;
   BeginMode2D({{roundf(recoil*sinf(110*GetTime())),roundf(recoil*cosf(90*GetTime()))},{float(ox),float(oy)},0,1});
   DrawTextureRec(terrain.texture,{0,0,1600,-960},{float(cx),float(cy)},WHITE);
   atmosphere(ox,oy);
+  groundCast();
   dangerZones();
   auto& tale=map()["story"];
   int ax=tale["npc"][0],ay=tale["npc"][1];
@@ -416,7 +509,7 @@ struct Game {
   {
    for(int i=0;i<int(mobs.size());i++){
     auto& m=mobs[i];if(!m.hp)continue;
-    int t=world["spawns"][i][2],maxhp=m.maxhp,offset=t>=6?104:62;
+    int t=world["spawns"][i][2],maxhp=m.maxhp,offset=bossType(t)?167:t==0?63:t==2?71:t<=3?85:103;
     m.smooth(GetFrameTime());
     if(!zone()){
      int px=int(m.x),py=int(m.y);
@@ -441,10 +534,29 @@ struct Game {
      if(left>0)center(to_string(practiceDamage)+" sát thương",px,py-174-int(20*(.85-left)),23,ink);
      continue;
     }
-    monster(m.drawX,m.drawY,t,int(2*sin(GetTime()*7+i)),m.hp*2<maxhp);
+    bool elite=bossType(t);
+    returnEffect(m.drawX,m.drawY,elite);
+    auto& assaults=state["assaults"];
+    const J* intent=nullptr;
+    if(elite&&state["duel"].is_object())intent=&state["duel"];
+    else if(assaults.contains(to_string(i)))intent=&assaults[to_string(i)];
+    float prep=0,recoil=0;
+    if(intent&&intent->contains("cast")){
+     auto& cast=intent->at("cast");
+     prep=std::clamp(1.f-float(cast.at("at").get<double>()-serverTime())/num(cast,"duration"),.01f,1.f);
+    }
+    if(intent&&intent->contains("flash"))
+     recoil=std::clamp(float(intent->at("flash").at("until").get<double>()-serverTime())/(elite?420:360),0.f,1.f);
+    float hit=std::clamp(float((m.hitUntil-GetTime())/.17),0.f,1.f);
+    media.monster(m.drawX,m.drawY,t,m.drawX<x?1:-1,fmod(serverTime()*.001,600.)+i*.36,prep,recoil,elite&&m.hp*2<=maxhp,m.slow,hit);
     if(zone()&&chamber()==5&&i==num(tale,"boss"))continue;
-    int width=t>=6?144:54;bar(m.drawX-width/2,m.drawY-offset,width,m.hp,maxhp,t>=6?gold:0xf96659);
-    center((t>=6?string("TRÙM  "):string(""))+str(state["types"][t],"name"),m.drawX,m.drawY-offset-22,t>=6?20:16,t>=6?gold:cream);
+    int width=elite?144:64;bar(m.drawX-width/2,m.drawY-offset,width,m.hp,maxhp,elite?gold:0xf96659);
+    string label=str(state["types"][t],"name");
+    int hue=m.slow?0x78e6ff:cream;
+    if(prep>0){label=str(intent->at("cast"),"name");hue=0xffce73;}
+    int top=m.drawY-offset-21;
+    DrawRectangle(m.drawX-widthOf(label,16)/2-5,top-1,widthOf(label,16)+10,19,Fade(col(ink),.68f));
+    center(label,m.drawX,top,16,hue);
    }
    float nearest=96;string prompt;
    for(auto& d:state["drops"]){
@@ -456,12 +568,7 @@ struct Game {
     if(tier){
      int hue=tierColor(tier);
      DrawCircle(px,level,15,col(ink));DrawCircleLines(px,level,15,col(hue));
-     if(str(item,"kind")=="weapon"){
-      DrawLineEx({float(px-6),float(level+6)},{float(px+7),float(level-7)},4,col(hue));
-      DrawLine(px-8,level,px,level+8,WHITE);
-     }else{
-      box(px-6,level-6,12,14,hue);box(px-10,level-7,20,6,hue);box(px-3,level-7,6,4,ink);
-     }
+     glyph(emblemFor(item),px,level,hue,2);
      center("Cấp "+to_string(tier),px,level-35,16,hue);
     }else{
     DrawPoly({float(px),float(level)},4,11,0,col(ink));
@@ -485,7 +592,9 @@ struct Game {
   if(num(state["h"],"dead"))animate(Death);
   else if(dash>0)animate(Dodge);
   else if(GetTime()>hold)animate(anim==0?Idle:running?Run:Walk);
-  media.draw(role,motion,GetTime()-motionStart,x,y,face);
+  double elapsed=GetTime()-motionStart;
+  if(motion==Cast||motion==Attack)elapsed*=((motion==Cast?.496:.264)/std::max(.15,hold-motionStart));
+  media.draw(role,motion,elapsed,x,y,face);
   EndMode2D();
   int dim=zone()>=2?96:52;
   DrawRectangleGradientV(0,0,1280,dim,Fade(col(0x170f2b),.38f),BLANK);
@@ -537,14 +646,20 @@ struct Game {
     box(u-3,v-3,7,7,unlocked(to)?gold:0x9992a9);
    }
    if(zone()&&open)for(auto& m:mobs)if(m.hp&&inside(m.x,m.y))box(px(m.x)-2,py(m.y)-2,4,4,0xff7b72);
-   mark(world["spawns"][num(map()["story"],zone()?"boss":"dummy")],zone()?0xff49b7:gold,"Sân tập");
+   if(!zone())mark(world["spawns"][num(map()["story"],"dummy")],gold,"Sân tập");
+   else if(n==5){
+    int id=num(map()["story"],"boss");
+    auto& boss=mobs[id];
+    if(chamber()!=5)mark(world["spawns"][id],0xff49b7,"");
+    else if(boss.hp)DrawPoly({float(px(boss.x)),float(py(boss.y))},4,full?7:4,0,col(0xff49b7));
+   }
    if(n==chamber()){
     DrawCircle(px(x),py(y),6,col(ink));DrawCircle(px(x),py(y),4,WHITE);
    }
    if(zone()&&full){
     string s=roomName(n);
     center(s,l+w/2,t-29,17,open?cream:0xb5a6bf);
-    string status=n==5?(won()?"Đã hạ":"Trùm"):!open?"Khóa":n==chamber()?"Bạn ở đây":"Đã mở";
+    string status=!open?"Khóa":n==chamber()?"Bạn ở đây":n==5?(won()?"Đường tắt":"Trùm"):"Đã mở";
     tile(l+17,t+h-24,w-34,24,ink);
     center(status+"   /   Cấp "+to_string(levelFor(n)),l+w/2,t+h-21,15,n==chamber()?gold:open?mint:0xbeb6cd);
    }
@@ -572,12 +687,11 @@ struct Game {
    txt(name,a+12,b+10,16,empty?0xb3a7c7:cream);
   }
   if(!empty){
-   string kind=str(item,"kind");
-   int symbol=kind=="weapon"?Blade:kind=="armor"?Shield:kind=="boots"?Boot:kind=="head"?Person:kind=="offhand"?Shield:
-     num(item,"id")==1?Heart:num(item,"id")==2?Bolt:Gem;
+   int symbol=emblemFor(item);
    int hue=tier?tierColor(tier):symbol==Heart?0xff7885:symbol==Bolt?0x78bcff:mint;
    glyph(symbol,a+(worn?108:23),b+19,hue);
    string tag=tier?"C"+to_string(tier):"x"+to_string(qty);
+   if(item.value("rank",0))txt("+"+to_string(num(item,"rank")),a+31,b+2,13,gold);
    center(tag,a+w-25,b+10,17,cream);
   }else if(!worn)box(a+38,b+18,6,3,0x413c5e);
   return over&&IsMouseButtonPressed(0);
@@ -597,10 +711,12 @@ struct Game {
   }
   center(text,640,y,18,tierColor(t));
  }
+ #include "forge.inc"
  #include "equipment.inc"
+ #include "chronicle.inc"
  void hud(){
   auto& h=state["h"];int lvl=num(h,"lvl");
-  panel(16,16,328,118);actor(55,99,0,0,1,4,role,media.armor,media.held,0,media.glow);
+  panel(16,16,328,118);media.draw(role,Idle,GetTime(),53,110,1,.78f);
   txt(str(h,"name")+"   Cấp "+to_string(lvl),92,32,20,gold);
   meters(h,lvl);duelHud();
   panel(1090,16,174,146);mini(1097,24,10);center(vi(str(state["regions"][zone()],"name")),1177,130,14);
@@ -621,7 +737,7 @@ struct Game {
 
 
   if(menu!=lastMenu){category=0;lastMenu=menu;openedAt=GetTime();focusCard=0;}
-  if(menu.empty()&&!offline)return;
+  if(menu.empty()&&!offline){eventRibbon();return;}
   float ease=expf(-18.f*(GetTime()-openedAt));
   DrawRectangle(0,0,1280,720,Fade(col(0x08051b),.64f-.25f*ease));
   BeginMode2D({{0,float(int(16*ease))},{0,0},0,1});
@@ -638,18 +754,26 @@ struct Game {
    return;
   }
   if(menu=="Fallen"){
-   if(button("Hồi sinh tại làng",460,350,360))action("respawn");
+   glyph(Heart,640,233,0xff7687,5);
+   center("Trở về làng với đầy máu và năng lượng.",640,282,21);
+   if(button("Enter    Hồi sinh tại làng",460,350,360,52,true,Heart))action("respawn");
+   center("Trang bị và tiến độ đã lưu vẫn được giữ.",640,440,18,mint);
    return;
   }
-  int emblem=menu=="Map"?Chart:menu=="Hero"?Person:menu=="Thẻ kỹ năng"?Stack:menu=="Talents"?Bolt:menu=="Bag"?Pack:menu=="Lõi nâng cấp"?Gem:menu=="Pause"?SoundMark:menu=="Shop"||menu=="Sell"?Coin:Book;
+  int emblem=menu=="Lò rèn"?HammerMark:menu=="Map"?Chart:menu=="Hero"?Person:menu=="Thẻ kỹ năng"?Stack:menu=="Talents"?Bolt:menu=="Bag"?Pack:menu=="Lõi nâng cấp"?Gem:menu=="Pause"?SoundMark:menu=="Shop"||menu=="Sell"?Coin:Book;
   if(menu!="Bag"&&menu!="Vault")for(int dir:{-1,1})glyph(Star,640+dir*175,128,0xd59f6e,1);
   glyph(emblem,640,88,gold,3);
-  if(button("X",950,110,46)){menu="";return;}
+  if(!lockedDraft&&button("X",950,110,46)){menu="";return;}
+  if(menu=="Khúc chuông"){chronicle();return;}
+  if(menu=="Quà di tích"){shrinePanel();return;}
+  if(menu=="Chiêu thức"){spellBook();return;}
+  if(menu=="Lò rèn"){forgePanel();return;}
   if(menu=="Thẻ kỹ năng"){cardMenu();return;}
   if(menu=="Lõi nâng cấp"){coreMenu();return;}
   if(menu=="Pause"){
    if(button("R   Về đầu vùng nếu bị kẹt",459,577,362,34)){action("rescue");return;}
-   center("WASD di chuyển   Shift chạy   Phím cách lướt   Giữ J hoặc K để đánh",640,202);
+   center("WASD di chuyển    Shift chạy    Space lướt    Giữ J đánh thường",640,189,19);
+   center("K, U, O tung chiêu     P xem chiêu     G ghép vũ khí     F nhặt đồ",640,222,17,mint);
    if(button("Chơi tiếp",455,266,370,44,true,Play))menu="";
    if(button("Lưu và đổi nhân vật",455,332,370,44,false,Person))action("leave");
    if(button("Lưu và thoát",455,398,370,44,false,Door)){closing=true;action("exit");}
@@ -662,12 +786,13 @@ struct Game {
   }else if(menu=="Map"){
    mini(373,193,3);
    center(zone()?"Vàng là lối mở   /   Hồng là trùm   /   Trắng là bạn":"Chọn hướng theo tên địa điểm. Đến gần rồi nhấn E.",640,537,18);
-   center(zone()?(won()?"Đường tắt ở góc đông bắc khu đầu dẫn thẳng tới phòng trùm.":"Hạ hai quái khác nhau mỗi khu. Chọn nhánh phải hoặc dưới."):"Gặp Mira để nhận nhiệm vụ đầu tiên.",640,571,17,mint);
+   center(zone()?(won()?"Đường tắt ở góc đông bắc khu đầu dẫn thẳng tới phòng trùm.":"Dọn hết từng đợt để mở cửa. Ải di tích có quà riêng."):"Gặp Mira để nhận nhiệm vụ đầu tiên.",640,571,17,mint);
   }else if(menu=="Victory"){
    center("Bạn đã hạ Dragon!",640,272,36,gold);
    center("Đã vượt qua Đền Rồng. Hành trình vẫn tiếp diễn.",640,356);
    if(button("Tiếp tục",480,446,320))menu="";
   }else if(menu=="Talents"){
+   if(button("P   Chiêu thức",286,108,161)){menu="Chiêu thức";return;}
    center("Điểm kỹ năng   "+to_string(num(h,"points"))+"    /    Mỗi cấp nhận 2 điểm",640,166,20,mint);
    int learned=num(h,"talents");
    for(int i=0;i<5;i++){
@@ -680,7 +805,7 @@ struct Game {
    }
   }else if(menu=="Hero"){
    int atk=num(state["stats"],"attack"),def=num(state["stats"],"defense");
-   media.draw(role,Idle,GetTime(),640,278,1,2);
+   media.draw(role,Idle,GetTime(),640,278,1,1.22f);
    center(vi(str(h,"role_name"))+"    "+vi(world["classes"][role][6]),640,306,22,mint);
    center("Máu "+to_string(num(h,"hp"))+" / "+to_string(num(state["stats"],"maxHp"))+"      Năng lượng "+to_string(num(h,"mp"))+" / 60      Kinh nghiệm "+to_string(num(h,"xp"))+" / "+to_string(100*lvl),640,356);
    center("Tấn công "+to_string(atk)+"      Phòng thủ "+to_string(def)+"      Chí mạng "+to_string(num(state["stats"],"crit"))+"%",640,404);
@@ -726,9 +851,10 @@ struct Game {
    }
    center("Gặp trưởng làng để nhận nhiệm vụ và phần thưởng",640,580,18,mint);
   }else if(menu=="Shop"){
-   int a=177,n=0;for(auto& i:state["items"])if(num(i,"available")){
+   int a=177,n=0;for(auto& i:state["items"])if(num(i,"available")&&i.value("compatible",true)&&!i.value("special",false)){
     if(n++/5!=page)continue;
-    txt(vi(str(i,"name"))+"   +"+to_string(num(i,"bonus"))+"  "+vi(str(i,"kind")),300,a+10);
+    txt(vi(str(i,"name"))+"   +"+to_string(num(i,"bonus"))+"  "+vi(str(i,"kind")),300,a+1,18);
+    txt(i.value("trait",""),300,a+25,15,mint);
     if(button("Mua  "+to_string(num(i,"price"))+" vàng",782,a,182))action("buy",num(i,"id"));
     a+=65;
    }
@@ -737,19 +863,21 @@ struct Game {
    if(button("Sau",846,530,130)&&n>5*(page+1))page++;
    center(to_string(num(h,"gold"))+" vàng",640,586,18,gold);
   }else if(menu=="Vault"){
+   if(button("G  Lò rèn",801,109,123)){openForge(vaultSlot);return;}
    if(button("Túi đồ (I)",296,109,146)){menu="Bag";moveFrom=-1;return;}
    center(to_string(state["vault"].size())+" / 40 ô     C = Cấp trang bị    x = Số lượng",640,171,18,mint);
    for(int i=0;i<40;i++){
     auto v=findRow("vault","slot",48+i);
     int a=291+i%8*88,b=216+i/8*48;
-    auto item=v.empty()?J::object():findRow("items","id",num(v,"item"));
+    auto item=stackedItem(v);
     if(inventoryTile(item,v.value("qty",0),a,b,vaultSlot==48+i,48+i))vaultSlot=48+i;
     if(item.value("tier",0))box(a+3,b+35,76,3,tierColor(num(item,"tier")));
    }
    auto v=findRow("vault","slot",vaultSlot);
    if(!v.empty()){
-    auto item=findRow("items","id",num(v,"item"));
+    auto item=stackedItem(v);
     describe(item,num(v,"qty"),484);
+    center(item.value("trait",""),640,513,16,mint);
     if(button("Lấy cả chồng",465,545,350))action("withdraw",0,vaultSlot);
    }else center("Mở túi (I), chọn vật phẩm rồi nhấn Gửi kho.",640,510,20,gold);
   }else if(menu=="Bag")bagPanel();
@@ -809,7 +937,7 @@ int main(){
 int main(int argc,char** argv){
  bool smoke=argc>1&&string(argv[1])=="--smoke";
  curl_global_init(CURL_GLOBAL_DEFAULT);
- SetConfigFlags(FLAG_WINDOW_RESIZABLE);
+ SetConfigFlags(argc>1&&string(argv[1])=="--gallery"?FLAG_WINDOW_HIDDEN:FLAG_WINDOW_RESIZABLE);
  InitWindow(1280,720,"PixelQuest | Con đường Hổ Phách");SetExitKey(KEY_NULL);initVietnamese();SetTargetFPS(60);
  auto canvas=LoadRenderTexture(1280,720);
  {
@@ -817,7 +945,7 @@ int main(int argc,char** argv){
  std::ifstream file(std::filesystem::u8path(string(GetApplicationDirectory())+"world.json"));
  if(!(file>>game.world))return 2;
  if(argc>1&&string(argv[1])=="--gallery"){renderGallery(game);game.quit=true;}
- int frames=0;double started=GetTime();
+ int frames=0;double started=GetTime(),roomDeadline=0;
  bool integration=smoke&&getenv("PQ_SMOKE_PASSWORD");
  if(integration)game.request("login","auth/login",{{"identifier","tester"},{"password",getenv("PQ_SMOKE_PASSWORD")}});
  while(!game.quit){
@@ -860,6 +988,27 @@ int main(int argc,char** argv){
    else if(frames==106&&game.chamber()==1)game.action("rescue");
    else if(frames==108&&game.chamber()!=0)return 8;
    else if(frames==109)game.arrived=0;
+   else if(frames==111){
+    if(!game.finishedRoom()){
+     if(game.state["mobs"].size()!=1)return 11;
+     int last=num(game.state["mobs"][0],"spawn_id");
+     game.x=game.mobs[last].x;game.y=game.mobs[last].y;
+     game.action("hit",last);
+    }else{
+     roomDeadline=game.state["journey"]["arena"].value("respawnAt",0.0);
+     std::cout<<"Desktop cleared, remaining ms "<<roomDeadline-game.state.value("now",0.0)<<std::endl;
+     if(roomDeadline-game.state.value("now",0.0)!=15000)return 12;
+     game.x=194;game.y=480;
+    }
+   }else if(frames==112){
+    // Stay on the same smoke step while the normal game loop handles the timer.
+    if(game.finishedRoom())continue;
+    double late=game.state.value("now",0.0)-roomDeadline;
+    std::cout<<"Desktop room returned, ms past deadline "<<late<<", wave "<<game.state["journey"]["arena"].dump()<<", mobs "<<game.state["mobs"].size()<<", task "<<game.task<<std::endl;
+    if(roomDeadline<=0||late<0||late>3000||game.returnedAt<0||game.state["mobs"].size()!=3)return 13;
+    Image wave=LoadImageFromTexture(canvas.texture);ImageFlipVertical(&wave);
+    ExportImage(wave,".deps/native-respawn.png");UnloadImage(wave);
+   }
   }
   if(smoke&&!game.busy()&&((integration&&(frames==8||frames==31||frames==58||frames==65||frames==99))||frames==12||frames==28||frames==110)){
    Image capture=LoadImageFromTexture(canvas.texture);ImageFlipVertical(&capture);

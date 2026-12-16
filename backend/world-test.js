@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict')
 const world = require('../game-client/world.json')
 const { clear } = require('./combat')
-const {free,room,landing,progress,record}=require('./journey')
+const {free,room,landing,progress,record,plans,stage,scheduleRespawn,respawnDue,resetRoom}=require('./journey')
 const grid = n => Math.round(n / 16) * 16
 const bosses = new Set()
 for (const [zone, map] of world.maps.entries()) {
@@ -40,6 +40,51 @@ for (const [zone, map] of world.maps.entries()) {
     for(const dx of [-20,0,20])for(const dy of [-20,0,20])assert(free(map,x+dx,y+dy))
   }
   if(zone){
+    // Clear, respawn and clear again in every room. A defeat in the first
+    // wave can't start a timer or force a player to restart it mid-fight.
+    for(let n=0;n<6;n++){
+      const [x,y]=world.spawns[plans[zone][n][0][0]]
+      const j={wins:[],kills:[],perks:[0,0,0],branches:[],shrines:{},respawns:{99:123}}
+      const h={zone,lvl:1,x,y,hp:100}
+      const start=1760000000000
+      for(let cycle=0;cycle<2;cycle++){
+        const first=stage(h,j)
+        assert(!first.done&&!first.respawnAt)
+        assert.deepEqual(first.active,plans[zone][n][0])
+        while(!stage(h,j).done){
+          const a=stage(h,j)
+          scheduleRespawn(h,j,a,start)
+          assert(!respawnDue(h,a,start+60000))
+          assert.deepEqual(j.respawns,{99:123})
+          for(const id of a.active)record(j,id,zone)
+        }
+        const cleared=stage(h,j)
+        if(cleared.special&&!cycle){
+          assert(cleared.prize)
+          scheduleRespawn(h,j,cleared,start)
+          assert(!respawnDue(h,cleared,start+60000))
+          assert.deepEqual(j.respawns,{99:123})
+          j.shrines[zone]=2
+        }
+        // A cleared room from an older save, without a deadline, reopens.
+        assert(respawnDue(h,stage(h,j),start))
+        scheduleRespawn(h,j,stage(h,j),start)
+        const waiting=stage(h,j)
+        const deadline=start+(n===5?30000:15000)
+        assert.equal(waiting.respawnAt,deadline)
+        assert(!respawnDue(h,waiting,deadline-1))
+        assert(!respawnDue({...h,dead:1},waiting,deadline))
+        assert(!respawnDue({...h,hp:0},waiting,deadline))
+        assert(respawnDue(h,waiting,deadline))
+        const routes=progress(h,j).open
+        assert.deepEqual(resetRoom(h,j,waiting),plans[zone][n].flat())
+        assert.deepEqual(progress(h,j).open,routes)
+        assert(progress(h,j).complete[n])
+        assert.deepEqual(j.respawns,{99:123})
+        assert.equal(j.cleared.length,1)
+        assert.equal(j.wins.length,Number(n===5))
+      }
+    }
     // Walk the unlock graph without the post-victory shortcut. A route must not
     // depend on kills in a branch the player never visits.
     for(const route of [[0,1,4,5],[0,1,3,5],[0,2,3,5]]){
@@ -52,12 +97,15 @@ for (const [zone, map] of world.maps.entries()) {
         assert(link)
         for(const [a,b] of [link.slice(2,4),link.slice(4,6)])
           assert(Math.min(a%1600,1600-a%1600,b%960,960-b%960)<=100)
-        const ids=world.spawns.map((s,i)=>[s,i]).filter(([s])=>s[3]===zone&&room(...s)===n&&s[2]<6)
+        const ids=world.spawns.map((s,i)=>[s,i]).filter(([s])=>s[3]===zone&&room(...s)===n)
         assert(ids.length>=2)
         record(j,ids[0][1],zone)
         record(j,ids[0][1],zone)
         assert.equal(progress(h,j).kills[n],1)
-        record(j,ids[1][1],zone)
+        assert(!progress(h,j).open[next])
+        for(const [,id] of ids.slice(1))record(j,id,zone)
+        assert(progress(h,j).complete[n])
+        assert.equal(require('./journey').stage(h,j,n).prize,n===3||n===4)
       }
     }
     assert.equal(room(...world.spawns[map.story.boss]),5)
@@ -65,7 +113,7 @@ for (const [zone, map] of world.maps.entries()) {
   }
   const spawns = world.spawns.filter(s => s[3] === zone)
   const boss = world.spawns[map.story.boss ?? map.story.dummy]
-  assert.deepEqual(spawns.filter(s => s[2] >= 6 && s[2] !== 7), zone ? [boss] : [])
+  assert.deepEqual(spawns.filter(s => s[2] >= 6 && s[2] <=11 && s[2] !== 7), zone ? [boss] : [])
   assert(!bosses.has(boss[2]))
   bosses.add(boss[2])
   for (const [x,y] of [...(zone?world.links.flatMap(l=>[l.slice(2,4),l.slice(4)]):[]),map.story.npc, map.gate, map.npc, map.buy, map.sell, map.next, ...spawns,...(map.traps||[])].filter(Boolean)) {

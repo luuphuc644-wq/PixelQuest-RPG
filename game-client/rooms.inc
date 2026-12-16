@@ -81,14 +81,19 @@
    int xx=a+side*(dist-50),yy=b+up*(dist-50);
    for(int i=-5;i<=5;i++)box(xx+up*i-abs(i)*side,yy+side*i-abs(i)*up,3,3,c);
   }
-  if(a<cameraX-50||a>cameraX+1330||b<cameraY-80||b>cameraY+810)return;
   bool inReach=hypotf(x-a,y-b)<86;
+  // Don't pin an offscreen exit over the boss health bar or a neighboring sign.
+  if(!inReach&&(a<cameraX-50||a>cameraX+1330||b<cameraY-20||b>cameraY+810))return;
   string label=string(inReach?"E   ":"")+caption;
   if(recommended>0)label+="   Cấp "+to_string(recommended);
   int w=widthOf(label,17)+30;
   int tx=std::clamp(a,cameraX+w/2+10,cameraX+1270-w/2);
   int ty=std::clamp(b+(up<0?58:-135),cameraY+111,cameraY+596);
   if(ty<cameraY+215&&(tx<cameraX+350||tx>cameraX+1000))ty=cameraY+218;
+  if(chamber()==5&&up<0){
+   if(tx>cameraX+1000)ty=cameraY+260;
+   else if(tx+w/2>cameraX+410&&tx-w/2<cameraX+870)ty=cameraY+220;
+  }
   panel(tx-w/2,ty,w,36);center(label,tx,ty+8,17,c);
  }
  void entrances(){
@@ -105,9 +110,9 @@
    auto& l=world["links"][i];
    if((l[0]!=here&&l[1]!=here)||(i==7&&!won()))continue;
    int k=l[0]==here?2:4,to=l[k==2?1:0];
-   string name=i==7?"Đường tắt":roomName(to);
-   string label=unlocked(to)?name:"Khóa  "+to_string(state["journey"]["kills"][here].get<int>())+"/2";
-   trail(l[k],l[k+1],label,unlocked(to),levelFor(to));
+   string name=i==7?"Đường tắt":(to==3||to==4?"Di tích · ":"")+roomName(to);
+   bool open=unlocked(to)&&(k==4||won()||state["journey"]["complete"][here].get<bool>());
+   trail(l[k],l[k+1],open?name:"Dọn ải để mở",open,levelFor(to));
   }
  }
  void roomDetails(int z){
@@ -159,27 +164,26 @@
   }
   int room=chamber();
   if(zone()){
-   int killed=state["journey"]["kills"][room];
-   string goal=room==5?(won()?"Đã mở đường   /   R về đầu vùng":"Đấu trùm   /   Né vùng màu đỏ"):
-    won()||killed>=2?"Lối mở   /   M xem bản đồ":"Hạ 2 quái khác nhau   "+to_string(killed)+"/2";
+   auto& run=state["journey"]["arena"];
+   double remaining=respawnLeft();
+   string goal;
+   if(rewardDue())goal="E   Nhận quà di tích";
+   else if(remaining>=0){
+    goal=string(room==5?"Trùm":"Quái")+" hồi sinh sau "+to_string(int(std::ceil(remaining)))+"s   ·   F Thu đồ   ·   Y Đánh lại";
+   }else if(finishedRoom())goal="F   Thu đồ    /    Y   Đánh lại    /    R   Về đầu vùng";
+   else if(room==5)goal="Đấu trùm   /   Né vùng màu đỏ";
+   else goal="Đợt "+to_string(num(run,"wave"))+"/"+to_string(num(run,"waves"))+"    ·    Còn "+to_string(run["active"].size())+" địch    ·    "+
+    (state["journey"]["complete"][room].get<bool>()?"Lối đi đã mở":run.value("special",false)?"Ải di tích":"Dọn ải để mở cửa");
    panel(421,47,438,61);
    center(roomName(room)+"    /    Gợi ý cấp "+to_string(levelFor(room)),640,55,19,lvl<levelFor(room)?0xff9965:gold);
-   center(goal,640,81,16);
+   int hue=remaining>=0&&remaining<=3?0xff9965:mint;
+   center(goal,640,81,16,remaining>=0?hue:cream);
+   if(remaining>=0){
+    double duration=num(world["timing"],room==5?"bossRespawn":"roomRespawn")*.001;
+    box(428,103,int(424*std::min(1.,remaining/duration)),3,hue);
+   }
   }
-  panel(16,645,275,58);
-  glyph(Blade,41,674,gold);
-  txt("J  Đánh    E  Tương tác",62,655,16);
-  txt("F  Nhặt    3 / 4  Dùng bình",62,678,15,0xbebfda);
-  for(int i=0;i<2;i++){
-   int a=302+i*150;
-   int ms=num(world["timing"],i?"dash":"skill");
-   float left=std::max(0.f,float((i?dashReady:skillReady)-GetTime()));
-   int hue=i?0x72cfff:role==0?mint:role==1?0xffac61:role==2?0xca9dff:0xff7094;
-   panel(a,645,142,58);
-   glyph(i?Feather:role==0?Eye:role==1?Blade:role==2?Star:Flame,a+23,668,left>0?0x9184a5:hue);
-   center(left>0?string(TextFormat("%.1f giây",left)):string(i?"Space  Lướt":"K  Kỹ năng"),a+85,658,16,left>0?cream:hue);
-   bar(a+12,681,118,std::max(0,ms-int(left*1000)),ms,hue);
-  }
+  skillStrip(lvl);
   const char* targets[]={"Lõi nâng cấp","Thẻ kỹ năng","Bag","Vault","Talents","Hero","Map","Quests","Pause"};
   const char* keys[]={"L","V","I","B","T","C","M","Q","Esc"};
   const char* labels[]={"Lõi","Thẻ","Túi đồ","Kho","Kỹ năng","Hồ sơ","Bản đồ","Nhiệm vụ","Hệ thống"};
@@ -212,5 +216,8 @@
    int n=state["journey"]["perks"][i];
    if(button(string(options[i])+"      "+to_string(n)+"/3",410,310+i*68,460,50,n==3)&&cores()&&n<3)action("core",i);
   }
-  center("Chọn để gắn vĩnh viễn. Mỗi loại tối đa 3 lần.",640,544,18,mint);
+  center("Chọn để gắn vĩnh viễn. Mỗi loại tối đa 3 lần.",640,519,17,mint);
+  string list;
+  for(int z=1;z<=5;z++)if(state["h"]["shrines"].value(to_string(z),0)==2)list+=(list.empty()?"":"  ·  ")+str(world["relics"][z],"name");
+  center(list.empty()?"Lõi di tích chỉ có trong ải đặc biệt.":"Di tích   /   "+list,640,565,16,gold);
  }

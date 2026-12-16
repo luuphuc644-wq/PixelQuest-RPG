@@ -126,6 +126,7 @@ module.exports = function (route, check) {
     const editable = Object.keys(fields)
     route('patch', '/admin/content/' + table + '/:id', async (q, b, u, r) => {
       const id = small(0, 1000000).parse(Number(r.params.id))
+      if(table==='offers' && require('./loot').gear.get(id)?.special)check(false,'Phần thưởng riêng của ải đặc biệt')
       const data = z.object(fields).partial().strict().parse(b)
       const cols = editable.filter((c) => c in data)
       check(cols.length, 'No changes')

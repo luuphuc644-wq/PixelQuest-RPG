@@ -6,7 +6,8 @@ function maxHp(h) {
   return (kits[h.role_name]?.[0] || 100)+12*(h.lvl-1)
 }
 function weapon(id, role){
-  const type=!id?kits[role][1]:id===3||id===6?0:id===14?2:id===15||id===50003?3:1
+  if(id)return require('./loot').profile(id)
+  const type=kits[role][1]
   const [range,delay,scale]=[[336,455,.98],[118,530,1.19],[362,560,1.12],[114,345,.83]][type]
   return {type,range,delay,scale}
 }

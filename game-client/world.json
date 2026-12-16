@@ -65,6 +65,78 @@
         "Tăng 16 tốc độ",
         "di chuyển."
       ]
+    },
+    {
+      "name": "Mắt rừng",
+      "color": 7991229,
+      "role": 0,
+      "lines": [
+        "Tăng 55 tầm bắn",
+        "của đòn thường."
+      ]
+    },
+    {
+      "name": "Dây cung",
+      "color": 12246626,
+      "role": 0,
+      "lines": [
+        "Đòn thường hồi",
+        "nhanh hơn 12%."
+      ]
+    },
+    {
+      "name": "Thành đồng",
+      "color": 16759128,
+      "role": 1,
+      "lines": [
+        "Tăng 4 phòng thủ",
+        "trong giao tranh."
+      ]
+    },
+    {
+      "name": "Xung trận",
+      "color": 16744806,
+      "role": 1,
+      "lines": [
+        "Đòn gần trong 130",
+        "đơn vị mạnh hơn 14%."
+      ]
+    },
+    {
+      "name": "Mạch sao",
+      "color": 11185663,
+      "role": 2,
+      "lines": [
+        "Giảm thêm 3 năng lượng",
+        "cho mỗi kỹ năng."
+      ]
+    },
+    {
+      "name": "Thiên văn",
+      "color": 14785791,
+      "role": 2,
+      "lines": [
+        "Tăng bán kính pháp",
+        "trận thêm 20%."
+      ]
+    },
+    {
+      "name": "Ảnh động",
+      "color": 16615083,
+      "role": 3,
+      "lines": [
+        "Tăng 9% tỉ lệ",
+        "chí mạng."
+      ]
+    },
+    {
+      "name": "Vệt khói",
+      "color": 12757247,
+      "role": 3,
+      "lines": [
+        "Hồi lướt nhanh hơn",
+        "0,3 giây."
+      ]
     }
   ],
   "maps": [
@@ -1956,6 +2028,46 @@
       130,
       245,
       87
+    ],
+    [
+      "Mire Witch",
+      53,
+      10,
+      10,
+      35,
+      84
+    ],
+    [
+      "Frost Wisp",
+      84,
+      14,
+      15,
+      56,
+      103
+    ],
+    [
+      "Veil Reaper",
+      106,
+      17,
+      22,
+      70,
+      106
+    ],
+    [
+      "Cinder Imp",
+      121,
+      19,
+      25,
+      81,
+      110
+    ],
+    [
+      "Brass Warden",
+      182,
+      21,
+      37,
+      102,
+      73
     ]
   ],
   "spawns": [
@@ -2046,7 +2158,7 @@
     [
       1230,
       816,
-      3,
+      13,
       2
     ],
     [
@@ -2076,7 +2188,7 @@
     [
       1230,
       816,
-      4,
+      14,
       3
     ],
     [
@@ -2106,7 +2218,7 @@
     [
       1230,
       816,
-      5,
+      15,
       4
     ],
     [
@@ -2124,7 +2236,7 @@
     [
       1162,
       550,
-      5,
+      16,
       5
     ],
     [
@@ -2166,7 +2278,7 @@
     [
       1840,
       790,
-      0,
+      12,
       1
     ],
     [
@@ -2184,7 +2296,7 @@
     [
       1520,
       1320,
-      1,
+      12,
       1
     ],
     [
@@ -2226,13 +2338,13 @@
     [
       1840,
       790,
-      1,
+      13,
       2
     ],
     [
       540,
       1350,
-      2,
+      12,
       2
     ],
     [
@@ -2244,7 +2356,7 @@
     [
       1520,
       1320,
-      2,
+      13,
       2
     ],
     [
@@ -2286,13 +2398,13 @@
     [
       1840,
       790,
-      2,
+      14,
       3
     ],
     [
       540,
       1350,
-      3,
+      13,
       3
     ],
     [
@@ -2304,7 +2416,7 @@
     [
       1520,
       1320,
-      3,
+      14,
       3
     ],
     [
@@ -2346,13 +2458,13 @@
     [
       1840,
       790,
-      3,
+      15,
       4
     ],
     [
       540,
       1350,
-      4,
+      14,
       4
     ],
     [
@@ -2364,7 +2476,7 @@
     [
       1520,
       1320,
-      4,
+      15,
       4
     ],
     [
@@ -2400,13 +2512,13 @@
     [
       1840,
       790,
-      4,
+      16,
       5
     ],
     [
       540,
       1350,
-      5,
+      15,
       5
     ],
     [
@@ -2418,7 +2530,7 @@
     [
       1520,
       1320,
-      5,
+      16,
       5
     ],
     [
@@ -2430,7 +2542,7 @@
     [
       2300,
       1450,
-      1,
+      12,
       1
     ],
     [
@@ -2448,7 +2560,7 @@
     [
       3010,
       1350,
-      0,
+      12,
       1
     ],
     [
@@ -2460,7 +2572,7 @@
     [
       3900,
       475,
-      0,
+      12,
       1
     ],
     [
@@ -2478,19 +2590,19 @@
     [
       4570,
       530,
-      1,
+      12,
       1
     ],
     [
       3790,
       1490,
-      0,
+      12,
       1
     ],
     [
       2300,
       1450,
-      2,
+      13,
       2
     ],
     [
@@ -2508,7 +2620,7 @@
     [
       3010,
       1350,
-      1,
+      13,
       2
     ],
     [
@@ -2520,7 +2632,7 @@
     [
       3900,
       475,
-      1,
+      13,
       2
     ],
     [
@@ -2538,19 +2650,19 @@
     [
       4570,
       530,
-      2,
+      13,
       2
     ],
     [
       3790,
       1490,
-      1,
+      13,
       2
     ],
     [
       2300,
       1450,
-      3,
+      14,
       3
     ],
     [
@@ -2568,7 +2680,7 @@
     [
       3010,
       1350,
-      2,
+      14,
       3
     ],
     [
@@ -2580,7 +2692,7 @@
     [
       3900,
       475,
-      2,
+      14,
       3
     ],
     [
@@ -2598,19 +2710,19 @@
     [
       4570,
       530,
-      3,
+      14,
       3
     ],
     [
       3790,
       1490,
-      2,
+      14,
       3
     ],
     [
       2300,
       1450,
-      4,
+      15,
       4
     ],
     [
@@ -2628,7 +2740,7 @@
     [
       3010,
       1350,
-      3,
+      15,
       4
     ],
     [
@@ -2640,7 +2752,7 @@
     [
       3900,
       475,
-      3,
+      15,
       4
     ],
     [
@@ -2658,19 +2770,19 @@
     [
       4570,
       530,
-      4,
+      15,
       4
     ],
     [
       3790,
       1490,
-      3,
+      15,
       4
     ],
     [
       2300,
       1450,
-      5,
+      15,
       5
     ],
     [
@@ -2688,7 +2800,7 @@
     [
       3010,
       1350,
-      4,
+      16,
       5
     ],
     [
@@ -2700,7 +2812,7 @@
     [
       3900,
       475,
-      4,
+      15,
       5
     ],
     [
@@ -2718,13 +2830,31 @@
     [
       4570,
       530,
-      5,
+      16,
       5
     ],
     [
       3790,
       1490,
-      4,
+      16,
+      5
+    ],
+    [
+      810,
+      294,
+      15,
+      5
+    ],
+    [
+      849,
+      724,
+      14,
+      5
+    ],
+    [
+      496,
+      430,
+      16,
       5
     ]
   ],
@@ -2919,7 +3049,9 @@
   "timing": {
     "dash": 1200,
     "immune": 200,
-    "skill": 1600
+    "skill": 1600,
+    "roomRespawn": 15000,
+    "bossRespawn": 30000
   },
   "landings": [
     [
@@ -2984,5 +3116,213 @@
     "Trong tầm 90 đơn vị, sát thương tăng 10%.",
     "Đánh thường trúng quái hồi 3 năng lượng.",
     "Đòn đầu trong 1,7 giây sau lướt tăng 25%."
+  ],
+  "abilities": [
+    [
+      {
+        "name": "Bắn xuyên",
+        "desc": "Tên gió xuyên tới 4 kẻ địch trên một đường.",
+        "level": 1,
+        "cooldown": 1600,
+        "cost": 12,
+        "range": 425,
+        "radius": 44,
+        "factor": 3,
+        "shape": "line",
+        "limit": 4,
+        "windup": 300
+      },
+      {
+        "name": "Mưa lá thép",
+        "desc": "Mưa tên rơi quanh mục tiêu, trúng tối đa 6 địch.",
+        "level": 3,
+        "cooldown": 4600,
+        "cost": 17,
+        "range": 450,
+        "radius": 175,
+        "factor": 2.65,
+        "shape": "blast",
+        "limit": 6,
+        "windup": 480
+      },
+      {
+        "name": "Ưng nhật thực",
+        "desc": "Bắn hình quạt. Tăng 30% lực lên kẻ còn dưới nửa máu.",
+        "level": 7,
+        "cooldown": 8200,
+        "cost": 24,
+        "range": 500,
+        "radius": 0.62,
+        "factor": 3.65,
+        "shape": "fan",
+        "limit": 7,
+        "windup": 530
+      }
+    ],
+    [
+      {
+        "name": "Địa chấn",
+        "desc": "Bổ kiếm làm nứt đất quanh mục tiêu.",
+        "level": 1,
+        "cooldown": 1600,
+        "cost": 12,
+        "range": 158,
+        "radius": 120,
+        "factor": 3,
+        "shape": "blast",
+        "limit": 4,
+        "windup": 300
+      },
+      {
+        "name": "Lốc thép",
+        "desc": "Quét tròn quanh người và tạo giáp trong 3 giây.",
+        "level": 3,
+        "cooldown": 5200,
+        "cost": 17,
+        "range": 210,
+        "radius": 210,
+        "factor": 2.6,
+        "shape": "nova",
+        "limit": 7,
+        "windup": 390
+      },
+      {
+        "name": "Phán quyết",
+        "desc": "Chém dọc chiến tuyến. Hồi 8 máu mỗi địch trúng.",
+        "level": 6,
+        "cooldown": 8800,
+        "cost": 24,
+        "range": 340,
+        "radius": 95,
+        "factor": 3.8,
+        "shape": "line",
+        "limit": 5,
+        "windup": 580
+      }
+    ],
+    [
+      {
+        "name": "Lửa sao",
+        "desc": "Vẽ pháp trận, gọi thiên thạch rơi xuống tâm.",
+        "level": 1,
+        "cooldown": 1600,
+        "cost": 12,
+        "range": 435,
+        "radius": 134,
+        "factor": 3,
+        "shape": "blast",
+        "limit": 5,
+        "windup": 475
+      },
+      {
+        "name": "Lồng băng",
+        "desc": "Tinh thể trồi lên. Làm chậm lính trong 3 giây.",
+        "level": 4,
+        "cooldown": 5300,
+        "cost": 18,
+        "range": 445,
+        "radius": 188,
+        "factor": 2.7,
+        "shape": "blast",
+        "limit": 6,
+        "windup": 530
+      },
+      {
+        "name": "Tinh vân",
+        "desc": "Gọi sao băng giáng xuống pháp trận cực rộng.",
+        "level": 8,
+        "cooldown": 9600,
+        "cost": 28,
+        "range": 510,
+        "radius": 245,
+        "factor": 4.1,
+        "shape": "blast",
+        "limit": 9,
+        "windup": 720
+      }
+    ],
+    [
+      {
+        "name": "Ảnh trảm",
+        "desc": "Hai vệt cắt giao nhau trước mặt.",
+        "level": 1,
+        "cooldown": 1600,
+        "cost": 12,
+        "range": 174,
+        "radius": 86,
+        "factor": 3,
+        "shape": "blast",
+        "limit": 3,
+        "windup": 240
+      },
+      {
+        "name": "Bước màn đêm",
+        "desc": "Gọi phân thân đâm tới và né đòn trong 0,6 giây.",
+        "level": 2,
+        "cooldown": 4300,
+        "cost": 15,
+        "range": 310,
+        "radius": 70,
+        "factor": 2.8,
+        "shape": "line",
+        "limit": 4,
+        "windup": 300
+      },
+      {
+        "name": "Vũ khúc nguyệt",
+        "desc": "Chém vòng quanh. Tăng 40% lực lên địch dưới nửa máu.",
+        "level": 7,
+        "cooldown": 7800,
+        "cost": 22,
+        "range": 233,
+        "radius": 233,
+        "factor": 3.4,
+        "shape": "nova",
+        "limit": 6,
+        "windup": 410
+      }
+    ]
+  ],
+  "families": [
+    "poison",
+    "tribe",
+    "beast",
+    "bone",
+    "heavy",
+    "heavy",
+    "fire",
+    "dummy",
+    "beast",
+    "frost",
+    "heavy",
+    "shadow",
+    "poison",
+    "frost",
+    "shadow",
+    "fire",
+    "heavy"
+  ],
+  "relics": [
+    null,
+    {
+      "name": "Hạt trăng",
+      "desc": "Đánh thường hồi thêm 2 năng lượng."
+    },
+    {
+      "name": "Tim ngọc",
+      "desc": "Thêm 3 phòng thủ trước mọi đòn."
+    },
+    {
+      "name": "Vệt gió",
+      "desc": "Tăng vĩnh viễn 14 tốc độ di chuyển."
+    },
+    {
+      "name": "Mắt phượng",
+      "desc": "Cộng 5 điểm phần trăm chí mạng."
+    },
+    {
+      "name": "Tàn tinh",
+      "desc": "Giảm 15% thời gian hồi cả ba chiêu."
+    }
   ]
 }

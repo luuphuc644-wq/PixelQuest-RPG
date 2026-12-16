@@ -1,4 +1,4 @@
- int focusCard=0;
+ int focusCard=0,swapSlot=-1,pendingCard=-1;
  int draws(){return state["journey"].value("draws",0);}
  string lastMenu;
  double openedAt=0;
@@ -7,15 +7,34 @@
   auto& hand=trip["offer"];
   auto& deck=trip["deck"];
   int n=deck.size();
-  int symbols[]={Eye,Gem,Bolt,Heart,Blade,Shield,Flame,Feather};
+  int symbols[]={Eye,Gem,Bolt,Heart,Blade,Shield,Flame,Feather,Eye,Feather,Shield,Blade,Gem,Star,Blade,Boot};
   if(!trip.contains("draws")){center("Hãy cập nhật máy chủ để mở thẻ.",640,335);return;}
   auto& cards=world["cards"];
+  if(revealUntil>GetTime()){
+   bool keep=revealedCard<0;
+   int c=keep?mint:num(cards[revealedCard],"color");
+   float f=1-float(revealUntil-GetTime())/.92f;
+   float radius=66+sin(PI*f)*32;
+   DrawCircleGradient(640,335,radius+80,Fade(col(c),.52f),BLANK);
+   for(int j=0;j<18;j++){
+    float a=j*PI/9+f*.84f,r=49+(j%3+2)*f*60;
+    flare({640+r*cosf(a),335+.64f*r*sinf(a)},c,13*(1-f),1-f);
+   }
+   DrawPolyLinesEx({640,335},4,radius,90*f,3,col(c));
+   DrawPolyLinesEx({640,335},4,radius-6,-90*f,2,col(cream));
+   glyph(keep?Stack:symbols[revealedCard],640,335,c,7);
+   center(keep?"ĐÃ GIỮ BỘ THẺ":"ĐÃ GẮN THẺ",640,196,20,cream);
+   center(keep?"Sẵn sàng chiến đấu":str(cards[revealedCard],"name"),640,454,32,c);
+   return;
+  }
   if(key(KEY_LEFT))focusCard=(focusCard+2)%3;
   if(key(KEY_RIGHT))focusCard=(focusCard+1)%3;
   int inspecting=-1;
   for(int i=0;i<4;i++){
    int u=304+170*i;
-   tile(u,531,162,46,0x514c6e);tile(u+2,533,158,42,0x20213a);
+   if(n==4&&draws()&&!busy()&&(key(KEY_ONE+i)||(hover(u,531,162,46)&&IsMouseButtonPressed(0))))swapSlot=i;
+   bool picked=swapSlot==i&&draws();
+   tile(u,531,162,46,picked?gold:0x514c6e);tile(u+2,533,158,42,picked?0x614033:0x20213a);
    if(i<n){
     int id=deck[i];auto& c=cards[id];
     glyph(symbols[id],u+22,554,num(c,"color"));txt(str(c,"name"),u+43,545,17);
@@ -53,17 +72,22 @@
     for(auto& l:c["lines"]){center(l,cx,line,17,0xf1ecfa);line+=21;}
    }
    int id=hand[focusCard];
-   if(!busy()&&(button("Gắn vĩnh viễn   /   "+str(cards[id],"name"),450,468,380,44,true,Stack)||key(KEY_ENTER))){
-    action("card",id);focusCard=0;
+   bool full=n==4;
+   string verb=!full?"Gắn thẻ   /   "+str(cards[id],"name"):swapSlot<0?"Chọn ô muốn thay ở dưới":"Thay ô "+to_string(swapSlot+1)+" bằng "+str(cards[id],"name");
+   if(!busy()&&(button(verb,full?336:450,468,380,44,!full||swapSlot>=0,Stack)||key(KEY_ENTER))){
+    if(!full||swapSlot>=0){pendingCard=id;action("card",id,swapSlot);focusCard=0;}
+    else note("Nhấn phím 1 đến 4 hoặc chọn thẻ đang gắn để thay.");
    }
+   if(full&&!busy()&&(button("H   Giữ bộ hiện tại",731,468,217,44)||key(KEY_H)))action("keepCards");
   }else{
    glyph(n==4?Stack:Lock,640,263,gold,6);
    center(n==4?"Bộ thẻ đã hoàn chỉnh":"Chưa có lượt chọn mới",640,323,26,gold);
-   center("Lên cấp 2 hoặc lần đầu hạ một trùm để nhận 1 lượt.",640,376,19);
-   center("Mỗi nhân vật được gắn tối đa 4 thẻ khác nhau.",640,410,19);
+   center("Mỗi lần lên cấp hoặc hạ trùm mới cho 1 lượt.",640,376,19);
+   center("Tối đa 4 thẻ cùng lúc. Khi đủ ô, bạn có thể thay thẻ.",640,410,19);
    center("Di chuột lên thẻ đã gắn để xem hiệu ứng.",640,469,17,mint);
   }
   string hint="Dùng chuột hoặc phím trái, phải để chọn. Nhấn Enter để gắn.";
+  if(n==4&&draws())hint="Trái, phải chọn thẻ mới. Phím 1 đến 4 chọn ô cần thay. Enter để gắn.";
   if(inspecting>=0){
    hint="";for(auto& l:cards[inspecting]["lines"])hint+=l.get<string>()+" ";
   }else if(!draws())hint="Các hiệu ứng tự kích hoạt khi đủ điều kiện.";

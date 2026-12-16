@@ -3,40 +3,19 @@ const world = require('../game-client/world.json')
 const { room } = require('./journey')
 const { clear } = require('./combat')
 
-// Geometry, timestamps and the single-use prompt live in the character's journey.
-function pattern(zone, turn, h, boss, angry) {
-  const x=Math.round(h.x), y=Math.round(h.y), a=Math.round(boss.x), b=Math.round(boss.y)
-  const disk=(u,v,r,inner=0)=>[0,u,v,r,inner]
-  const box=(u,v,w,d)=>[1,u,v,w,d]
-  const row=box(x-300,y-43,600,86), col=box(x-43,y-300,86,600)
-  const kinds=[
-    ['Sóng chấn động', [disk(a,b,285,85)]],
-    ['Nanh trăng', [disk(x,y,103)]],
-    ['Mưa tinh thể', [disk(x,y,76),disk(x+128,y-75,66),disk(x-128,y+75,66)]],
-    ['Xiềng ngục', [row,col]],
-    ['Ấn bóng tối', [disk(x,y,69),disk(x,y,260,164)]],
-    ['Hơi thở rồng', [turn%2?row:col,disk(x,y,96)]],
-  ]
-  const [name,areas]=kinds[turn%3===2?0:zone]
-  if(angry && turn%3!==2)areas.push(disk(a,b,75))
-  return {name,areas}
-}
-function inside([type,a,b,w,d],x,y) {
-  if(type===1)return x>=a && x<=a+w && y>=b && y<=b+d
-  const dist=Math.hypot(x-a,y-b)
-  return dist<=w && dist>=d
-}
+const {pattern,attack,inside}=require('./patterns')
 function close(h,boss) {
   return boss && boss.hp>0 && room(h.x,h.y)===5 &&
     Math.hypot(h.x-boss.x,h.y-boss.y)<=530 &&
     clear(world.maps[h.zone],h.x,h.y,boss.x,boss.y)
 }
-function advance(h,j,boss,stats,now){
+function advance(h,j,boss,stats,now,mobs=[],types=[]){
   let event=''
   const map=world.maps[h.zone]
-  function suffer(raw,name){
-    if(now-j.dash<world.timing.immune || now-h.last_hit<520)return
-    const amount=Math.max(2,Math.round(raw*44/(44+stats.defense)))
+  function suffer(raw,name,element=['','','frost','physical','shadow','fire'][h.zone]){
+    if(now-j.dash<world.timing.immune || j.evade>now || now-h.last_hit<520)return
+    const resist=stats.armor?.[element]||0
+    const amount=Math.max(2,Math.round(raw*44/(44+stats.defense)*(1-resist/100)*(j.guard>now?.55:1)))
     h.hp=Math.max(0,h.hp-amount)
     h.dead=Number(h.hp===0)
     h.last_hit=now
@@ -47,6 +26,32 @@ function advance(h,j,boss,stats,now){
     if(time>=3000&&Math.hypot(h.x-x,h.y-y)<=50 && now-(j.trapAt||0)>=850){
       j.trapAt=now
       suffer(9+h.zone*2,world.trapNames[h.zone])
+    }
+  }
+  j.attacks??={}
+  // Limit simultaneous casts so that a path out of the danger zones remains readable.
+  const leaders=mobs.filter(m=>m.active&&m.hp>0&&m.spawn_id!==map.story.boss)
+  for(const key of Object.keys(j.attacks))if(!leaders.some(m=>m.spawn_id===Number(key)))delete j.attacks[key]
+  let booked=Object.values(j.attacks).filter(a=>a.cast).length
+  for(const m of leaders){
+    if(h.dead)break
+    const id=m.spawn_id,t=world.spawns[id][2]
+    const intent=j.attacks[id]??={next:now+330+(id%4)*125}
+    if(intent.flash?.until<=now)delete intent.flash
+    if(intent.cast&&intent.cast.at<=now){
+      const spell=intent.cast
+      const valid=now-spell.at<1000
+      if(valid&&spell.areas.some(area=>inside(area,h.x,h.y))&&clear(map,m.x,m.y,h.x,h.y))
+        suffer(types[t].damage,spell.name,spell.element)
+      if(valid)intent.flash={...spell,until:now+360}
+      delete intent.cast
+      intent.next=now+1290+(id%5)*130+(m.slow?750:0)
+    }
+    if(!intent.cast&&now>=intent.next&&now>=(j.grace||0)&&booked<2&&(j.wake||room(h.x,h.y)!==0)){
+      const spell=attack(t,m,h)
+      if(!spell||Math.hypot(m.x-h.x,m.y-h.y)>spell.reach||!clear(map,m.x,m.y,h.x,h.y))continue
+      intent.cast={...spell,at:now+spell.duration,origin:[Math.round(m.x),Math.round(m.y)]}
+      booked++
     }
   }
   let duel=j.duel
@@ -63,7 +68,7 @@ function advance(h,j,boss,stats,now){
     delete duel.cast
     // Never deliver a stale attack on reconnect.
     if(now-cast.at<1200){
-      if(cast.areas.some(area=>inside(area,h.x,h.y)))suffer(cast.power,cast.name)
+      if(cast.areas.some(area=>inside(area,h.x,h.y)))suffer(cast.power,cast.name,cast.element)
       duel.flash={...cast,until:now+420}
       if(!h.dead&&close(h,boss))duel.prompt={key:randomInt(4),until:now+1550}
     }
@@ -75,7 +80,7 @@ function advance(h,j,boss,stats,now){
     const rage=boss.hp*2<=boss.maxhp
     const duration=rage?1150:1500
     duel.cast={...pattern(h.zone,duel.turn++,h,boss,rage),at:now+duration,duration,
-      power:14+h.zone*4+(rage?4:0)}
+      origin:[Math.round(boss.x),Math.round(boss.y)],power:14+h.zone*4+(rage?4:0)}
   }
   if(h.dead)delete j.duel
   return event
